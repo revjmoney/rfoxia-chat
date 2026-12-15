@@ -95,6 +95,25 @@
   footer.brand .sep { border-left:1px solid var(--line); padding-left:14px; }
   footer.brand .copy { margin-left:auto; }
   #banner { display:none; padding:5px 10px; background:#3a1015; color:#ffb3ba; border-bottom:1px solid var(--red); }
+  .tele { display:grid; grid-template-columns:auto 1fr; gap:1px 8px; font-size:12px; }
+  .tele .k { color:var(--dim); } .tele .v { color:var(--fg); word-break:break-word; }
+  .tele .v.ok { color:var(--acc); } .tele .v.warn { color:var(--amber); }
+  .msg.tele { color:#7fa8b8; font-size:12px; }
+  /* phones and narrow windows: one column, chat on top, controls below */
+  @media (max-width: 760px) {
+    body { height:auto; min-height:100%; }
+    html,body { font-size:14px; }
+    main { display:flex; flex-direction:column; }
+    section.chat { order:1; height:58vh; min-height:300px; }
+    aside { order:2; border-right:none; border-top:1px solid var(--line); overflow:visible; }
+    button, select { padding:8px 12px; }
+    label.chk { font-size:13px; padding:3px 0; }
+    label.chk input { width:18px; height:18px; }
+    header { gap:6px; }
+    h1 .logo { height:22px; }
+    #raw { height:100px; } #dbg { height:90px; }
+    footer.brand .copy { margin-left:0; }
+  }
 </style>
 </head>
 <body>
@@ -111,7 +130,7 @@
   <span id="stPc" class="pill">PC link: offline</span>
   <span id="stPeer" class="pill">Far module: none</span>
   <span id="stState" class="pill" title="Dual role state reported by the module">state: ?</span>
-  <span id="stRssi" class="pill serOnly" title="Far module RSSI from /status">RSSI: ?</span>
+  <span id="stRssi" class="pill" title="Far module RSSI: /status in serial mode, linked-peer info ('c') in Bluetooth mode">RSSI: ?</span>
   <span style="flex:1"></span>
   <button id="btnConnect">Connect module</button>
   <button id="btnDisconnect" class="danger" disabled>Disconnect</button>
@@ -131,6 +150,25 @@
     <div id="devs" style="margin-top:6px"><div class="note">Not scanned yet.</div></div>
     <div class="note" id="listNote"></div>
     <div class="note">The module scans for about 2 s. Selection is rejected while it is still scanning.</div>
+
+    <h2>GPS TELEMETRY</h2>
+    <div class="row">
+      <button id="btnGps">Start phone GPS</button>
+      <select id="teleEvery" title="How often to send a position to the far module">
+        <option value="1">every 1 s</option><option value="2" selected>every 2 s</option><option value="5">every 5 s</option>
+        <option value="10">every 10 s</option><option value="30">every 30 s</option>
+      </select>
+    </div>
+    <label class="chk"><input type="checkbox" id="chkTeleSend" checked> send my position to the far module</label><br>
+    <label class="chk"><input type="checkbox" id="chkWake" checked> keep the screen on while GPS runs</label><br>
+    <label class="chk"><input type="checkbox" id="chkRssiPoll" checked> poll link RSSI every 5 s while linked</label><br>
+    <label class="chk"><input type="checkbox" id="chkTeleChat"> show telemetry lines in the chat</label>
+    <div class="tele" id="teleBox" style="margin-top:6px"></div>
+    <div class="row" style="margin-top:6px">
+      <button id="btnCsv">Download log (CSV)</button>
+      <button id="btnTeleClear" class="danger">Clear log</button>
+    </div>
+    <div class="note">Each end logs what it sends and receives: position, link RSSI, distance between the two GPS fixes, packet loss and the local module's sensors. The log is kept in this browser until cleared. On Android keep this page in front: Chrome pauses GPS and may drop Bluetooth when the screen is off or the page is in the background.</div>
 
     <h2>OPTIONS</h2>
     <label class="chk"><input type="checkbox" id="chkSplit" checked> split long messages into 50-byte parts</label><br>
@@ -436,7 +474,7 @@ async function pickDevice(){
 async function connectClicked(){
   banner("");
   if (!navigator.bluetooth){
-    banner("Web Bluetooth is not available here. Use Chrome or Edge on Windows with Bluetooth turned on, opened from http://localhost (run serve.bat) or directly as a file.");
+    banner("Web Bluetooth is not available here. Use Chrome on Android (Bluetooth and Location on), or Chrome or Edge on Windows.");
     return;
   }
   try {
@@ -555,8 +593,9 @@ function onListNotify(ev){
   S.list = parseList(v);
   S.listPeerQuery = S.peerUp || S.state === 6;
   S.listKind = S.listPeerQuery ? "peer" : "scan";
-  if (S.listPeerQuery && S.list.length){ S.peerInfo = Object.assign({}, S.list[0]); }
+  if (S.listPeerQuery && S.list.length){ S.peerInfo = Object.assign({}, S.list[0]); S.peerRssi = S.list[0].rssi; }
   S.scanning = false; clearTimeout(S.scanTimer);
+  if (S.listPeerQuery && quiet()){ refreshUi(); renderList(); renderTele(); return; }
   logMsg("sys", "Device list received: " + S.list.length + " device(s)" + (S.listPeerQuery ? " (linked far module info)" : "") + ".");
   refreshUi(); renderList();
 }
@@ -579,6 +618,7 @@ function handleIncomingChat(u){
     else raw("rx", "ACK for unknown/already-acked hash " + h);
     return;
   }
+  if (text.startsWith("@G,") && handleTelemetry(text)) return;   // telemetry: logged, never ACKed
   logMsg("them", text);
   if ($("chkAck").checked && !text.startsWith("SENSOR:") && S.connected){
     const ack = enc.encode("ACK:" + djb2hex(u));
@@ -829,6 +869,162 @@ function knobFlush(){
   });
   knobPlace(0);
 })();
+/* ---------- GPS telemetry and logging ----------
+ * Packet (one chat message, at most 50 bytes, never ACKed):
+ *   @G,<seq 0-999>,<lat>,<lon>,<alt m>,<acc m, max 99>,<speed m/s>,<heading deg>[,<sender's link RSSI dBm>]
+ * Empty fields mean unknown. lat/lon have 5 decimals (about 1 m). */
+const TELE_RE = /^@G,(\d{1,3}),(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+),(-?\d*),(\d*),(\d*\.?\d*),(\d*)(?:,(-?\d*))?$/;
+const TELE_KEY = "rfoxia_telelog", TELE_MAX = 20000;
+const CSV_COLS = ["time","dir","seq","lat","lon","alt_m","acc_m","speed_ms","heading","far_rssi_dbm","link_rssi_dbm","my_lat","my_lon","my_acc_m","distance_m","temp_c","hum_pct","press_hpa"];
+const TELE = { watch:null, fix:null, seq:0, timer:null, wake:null, rows:[], tx:0, rx:0, lost:0, lastSeq:null, lastRx:null, saveTimer:null, rssiTimer:null, rssiAt:0, quietUntil:0, hiddenAt:0 };
+try { TELE.rows = JSON.parse(localStorage.getItem(TELE_KEY) || "[]"); } catch(_){ TELE.rows = []; }
+
+function haversine(a, b){
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+  const h = Math.sin(dLat/2) ** 2 + Math.cos(a.lat*r) * Math.cos(b.lat*r) * Math.sin(dLon/2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function sensorNumbers(){
+  const out = { temp_c:"", hum_pct:"", press_hpa:"" }, s = S.sens || {};
+  if (s.temp && s.temp.length >= 2) out.temp_c = ((le16(s.temp,0) / 16383) * 165 - 40).toFixed(1);
+  if (s.hum && s.hum.length >= 2)   out.hum_pct = ((le16(s.hum,0) / 16383) * 100).toFixed(1);
+  if (s.prs && s.prs.length >= 3)   out.press_hpa = (((s.prs[2] << 16) | (s.prs[1] << 8) | s.prs[0]) / 4096).toFixed(1);
+  return out;
+}
+function teleRow(dir, p){
+  const me = TELE.fix;
+  const row = Object.assign({ time:new Date().toISOString(), dir, seq:p.seq, lat:p.lat, lon:p.lon, alt_m:p.alt, acc_m:p.acc, speed_ms:p.spd, heading:p.hdg,
+    far_rssi_dbm: p.rssi ?? "", link_rssi_dbm: S.peerRssi ?? "",
+    my_lat: me ? me.lat.toFixed(6) : "", my_lon: me ? me.lon.toFixed(6) : "", my_acc_m: me ? Math.round(me.acc) : "",
+    distance_m: (dir === "rx" && me && p.lat !== "") ? haversine(me, { lat:+p.lat, lon:+p.lon }).toFixed(1) : "" }, sensorNumbers());
+  TELE.rows.push(row);
+  if (TELE.rows.length > TELE_MAX) TELE.rows.splice(0, TELE.rows.length - TELE_MAX);
+  if (!TELE.saveTimer) TELE.saveTimer = setTimeout(() => { TELE.saveTimer = null;
+    try { localStorage.setItem(TELE_KEY, JSON.stringify(TELE.rows)); } catch(e){ raw("er", "telemetry log save failed: " + e.message); } }, 3000);
+  return row;
+}
+function buildPacket(f, seq){
+  const n = (v, d) => (v === null || v === undefined || isNaN(v)) ? "" : (+v).toFixed(d);
+  const base = ["@G", seq, f.lat.toFixed(5), f.lon.toFixed(5), n(f.alt, 0), f.acc == null ? "" : Math.min(99, Math.round(f.acc)), n(f.spd, 1), n(f.hdg, 0)].join(",");
+  const withRssi = S.peerRssi !== null && S.peerRssi !== undefined ? base + "," + S.peerRssi : base;
+  return byteLen(withRssi) <= MAX_BYTES ? withRssi : base;
+}
+function parsePacket(text){
+  const m = TELE_RE.exec(text); if (!m) return null;
+  return { seq:+m[1], lat:m[2], lon:m[3], alt:m[4], acc:m[5], spd:m[6], hdg:m[7], rssi:m[8] ?? "" };
+}
+async function sendChatSilent(text){
+  const bytes = enc.encode(text);
+  if (isSerial()) return serSendChatPart(text);
+  if (!S.chWrite) throw new Error("not connected");
+  return writeChar(S.chWrite, bytes, "CHAT TELE");
+}
+async function teleTick(){
+  if (!TELE.fix || !$("chkTeleSend").checked || !S.connected || !(S.peerUp || S.state === 6)) { renderTele(); return; }
+  const seq = TELE.seq; TELE.seq = (TELE.seq + 1) % 1000;
+  const pkt = buildPacket(TELE.fix, seq);
+  try {
+    await sendChatSilent(pkt);
+    TELE.tx++;
+    teleRow("tx", parsePacket(pkt) || { seq, lat:"", lon:"" });
+    if ($("chkTeleChat").checked) logMsg("tele", "sent " + pkt);
+  } catch(e){ raw("er", "telemetry send " + e.message); }
+  renderTele();
+}
+function teleRestartTimer(){
+  clearInterval(TELE.timer); TELE.timer = null;
+  if (TELE.watch !== null) TELE.timer = setInterval(teleTick, (+$("teleEvery").value || 2) * 1000);
+}
+function handleTelemetry(text){
+  const p = parsePacket(text); if (!p) return false;
+  if (TELE.lastSeq !== null){
+    const gap = (p.seq - TELE.lastSeq + 1000) % 1000;
+    if (gap > 1 && gap < 500) TELE.lost += gap - 1;      // big jumps = the sender restarted, not loss
+  }
+  TELE.lastSeq = p.seq; TELE.rx++;
+  TELE.lastRx = teleRow("rx", p);
+  if ($("chkTeleChat").checked) logMsg("tele", "far @ " + p.lat + ", " + p.lon + (TELE.lastRx.distance_m ? "  " + TELE.lastRx.distance_m + " m away" : "") + (S.peerRssi != null ? "  " + S.peerRssi + " dBm" : ""));
+  renderTele();
+  return true;
+}
+async function wakeOn(){
+  if (!$("chkWake").checked || !("wakeLock" in navigator) || TELE.wake || TELE.watch === null) return;
+  try { TELE.wake = await navigator.wakeLock.request("screen"); TELE.wake.addEventListener("release", () => { TELE.wake = null; renderTele(); }); }
+  catch(e){ raw("er", "wake lock " + e.message); }
+  renderTele();
+}
+function wakeOff(){ if (TELE.wake){ TELE.wake.release().catch(()=>{}); TELE.wake = null; } }
+function gpsToggle(){
+  if (TELE.watch !== null){
+    navigator.geolocation.clearWatch(TELE.watch); TELE.watch = null; clearInterval(TELE.timer); TELE.timer = null; wakeOff();
+    logMsg("sys", "Phone GPS stopped."); renderTele(); return;
+  }
+  if (!navigator.geolocation){ logMsg("err", "This browser has no geolocation."); return; }
+  if (!window.isSecureContext){ logMsg("err", "GPS needs a secure page (https, like the GitHub Pages site, or localhost)."); return; }
+  TELE.watch = navigator.geolocation.watchPosition((pos) => {
+    const c = pos.coords;
+    TELE.fix = { lat:c.latitude, lon:c.longitude, alt:c.altitude, acc:c.accuracy, spd:c.speed, hdg:c.heading, t:pos.timestamp };
+    renderTele();
+  }, (err) => {
+    logMsg("err", "GPS: " + err.message + (err.code === 1 ? " (allow location for this site, and turn on Location in Android settings)" : ""));
+    if (err.code === 1){ navigator.geolocation.clearWatch(TELE.watch); TELE.watch = null; clearInterval(TELE.timer); wakeOff(); renderTele(); }
+  }, { enableHighAccuracy:true, maximumAge:0, timeout:30000 });
+  logMsg("sys", "Phone GPS started. Positions go to the far module every " + $("teleEvery").value + " s while it is linked.");
+  teleRestartTimer(); wakeOn(); renderTele();
+}
+function rssiPollTick(){
+  if (!$("chkRssiPoll").checked || !S.connected || !(S.peerUp || S.state === 6)) return;
+  TELE.quietUntil = Date.now() + 2500;
+  if (isSerial()) serWriteLine("/status", "SERIAL status (rssi poll)").catch(()=>{});
+  else if (S.chState) writeChar(S.chState, new Uint8Array([CMD.SCAN]), "B_STATE peer info 'c' (rssi poll)").catch(e => raw("er", "rssi poll " + e.message));
+}
+function quiet(){ return Date.now() < TELE.quietUntil; }
+function renderTele(){
+  const box = $("teleBox"); if (!box) return;
+  box.innerHTML = "";
+  const add = (k, v, cls) => { const a = document.createElement("span"); a.className = "k"; a.textContent = k; const b = document.createElement("span"); b.className = "v" + (cls ? " " + cls : ""); b.textContent = v; box.appendChild(a); box.appendChild(b); };
+  const f = TELE.fix;
+  add("my GPS", TELE.watch === null ? "off" : !f ? "waiting for a fix..." : f.lat.toFixed(6) + ", " + f.lon.toFixed(6) + "  ±" + Math.round(f.acc) + " m", TELE.watch !== null && f ? "ok" : "");
+  if (TELE.watch !== null) add("screen", TELE.wake ? "kept on" : ("wakeLock" in navigator ? "may sleep" : "no wake lock here"), TELE.wake ? "ok" : "warn");
+  add("link RSSI", S.peerRssi != null ? S.peerRssi + " dBm" : "?");
+  add("sent", String(TELE.tx));
+  const loss = TELE.rx + TELE.lost ? (100 * TELE.lost / (TELE.rx + TELE.lost)).toFixed(1) + " %" : "-";
+  add("received", TELE.rx + "  (lost " + TELE.lost + ", " + loss + ")");
+  const l = TELE.lastRx;
+  if (l){
+    add("far at", l.lat + ", " + l.lon + (l.acc_m !== "" ? "  ±" + l.acc_m + " m" : ""));
+    add("distance", l.distance_m !== "" ? l.distance_m + " m" : "start my GPS too", l.distance_m !== "" ? "ok" : "warn");
+    add("last rx", l.time.slice(11, 19));
+  }
+  add("log rows", String(TELE.rows.length));
+}
+function downloadCsv(){
+  const esc = (v) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const csv = CSV_COLS.join(",") + "\n" + TELE.rows.map(r => CSV_COLS.map(c => esc(r[c])).join(",")).join("\n") + "\n";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type:"text/csv" }));
+  a.download = "rfoxia-telemetry-" + new Date().toISOString().slice(0,19).replace(/[:T]/g, "-") + ".csv";
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+$("btnGps").onclick = () => { gpsToggle(); $("btnGps").textContent = TELE.watch !== null ? "Stop phone GPS" : "Start phone GPS"; };
+$("teleEvery").value = localStorage.getItem("rfoxia_tele_every") || "2";
+$("teleEvery").onchange = () => { localStorage.setItem("rfoxia_tele_every", $("teleEvery").value); teleRestartTimer(); };
+$("chkWake").onchange = () => { if ($("chkWake").checked) wakeOn(); else wakeOff(); renderTele(); };
+$("btnCsv").onclick = downloadCsv;
+$("btnTeleClear").onclick = () => { if (!confirm("Clear all " + TELE.rows.length + " telemetry log rows in this browser?")) return;
+  TELE.rows = []; TELE.tx = TELE.rx = TELE.lost = 0; TELE.lastSeq = TELE.lastRx = null; localStorage.removeItem(TELE_KEY); renderTele(); };
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden){ TELE.hiddenAt = Date.now(); return; }
+  if (TELE.watch !== null){
+    const s = TELE.hiddenAt ? Math.round((Date.now() - TELE.hiddenAt) / 1000) : 0;
+    if (s > 5) logMsg("sys", "Page was in the background for " + s + " s. GPS and sending may have paused then.");
+    wakeOn();   // the wake lock is dropped whenever the page is hidden
+  }
+});
+TELE.rssiTimer = setInterval(rssiPollTick, 5000);
+renderTele();
+
 /* ---------- wiring ---------- */
 $("btnConnect").onclick = () => { S.userDisconnect = false; if (isSerial()) serOpen(); else connectClicked(); };
 $("btnDisconnect").onclick = () => { if (isSerial()) serClose(true); else disconnectClicked(); };
@@ -874,7 +1070,7 @@ function modeBanner(){
     if (!navigator.serial) banner("Web Serial is not available here. Use desktop Chrome or Edge (version 89+), opened as a file or from http://localhost (serve.bat). Or use rfoxia_serial_chat.py.");
     else if (!window.isSecureContext) banner("This page is not a secure context, so Web Serial is blocked. Open it from http://localhost (serve.bat).");
   } else {
-    if (!navigator.bluetooth) banner("Web Bluetooth is not available in this browser or context. Use Chrome or Edge on Windows 10/11 (Bluetooth on), served from http://localhost via serve.bat.");
+    if (!navigator.bluetooth) banner("Web Bluetooth is not available in this browser or context. Use Chrome on Android, or Chrome or Edge on Windows 10/11 (Bluetooth on). Firefox, Samsung Internet and iPhone browsers do not support it.");
     else if (!window.isSecureContext) banner("This page is not a secure context, so Web Bluetooth is blocked. Open it from http://localhost (serve.bat).");
   }
 }
@@ -966,7 +1162,8 @@ function serLine(bytes){
     S.state = +m[1]; S.peerUp = m[3] === "1";
     S.peerRssi = S.peerUp ? +m[4] : null;
     S.peerInfo = S.peerUp ? { name: m[5] === "-" ? "" : m[5], rssi: +m[4] } : null;
-    logMsg("sys", "Module state: " + S.state + " " + (STATE_NAMES[S.state] || "") + ", own phone " + (m[2] === "1" ? "connected" : "none") + ", far module " + (S.peerUp ? "linked (" + m[5] + ", " + m[4] + " dBm)" : "not linked"));
+    renderTele();
+    if (!quiet()) logMsg("sys", "Module state: " + S.state + " " + (STATE_NAMES[S.state] || "") + ", own phone " + (m[2] === "1" ? "connected" : "none") + ", far module " + (S.peerUp ? "linked (" + m[5] + ", " + m[4] + " dBm)" : "not linked"));
     refreshUi(); renderList(); return;
   }
   if ((m = /^EV state (\d+)/.exec(line))) {
