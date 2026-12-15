@@ -68,6 +68,19 @@
   #debugWrap { border-top:1px solid var(--line); background:#050708; }
   #debugWrap .bar { display:flex; gap:8px; align-items:center; padding:3px 10px; color:var(--dim); font-size:12px; cursor:pointer; }
   #dbg { height:110px; overflow:auto; padding:2px 10px 6px; font-size:11.5px; color:#b9a36f; white-space:pre-wrap; }
+  #joyPad { border:1px solid var(--line); padding:6px; outline:none; background:#0a0f12; }
+  #joyPad:focus { border-color:var(--cyan); }
+  #joyPad.off { opacity:.4; pointer-events:none; }
+  .padgrid { display:grid; grid-template-columns:repeat(3, 34px); gap:4px; justify-content:center; }
+  .padgrid button, .shapecol button { padding:4px 0; min-width:34px; }
+  .shapecol { display:grid; grid-template-columns:repeat(2, 34px); gap:4px; }
+  .padtop { display:flex; gap:10px; justify-content:center; align-items:center; }
+  #knob { width:120px; height:120px; border-radius:50%; border:1px solid #2a3d45; background:radial-gradient(circle, #111a1f 0 62%, #0a0f12 63%);
+    position:relative; touch-action:none; cursor:grab; margin:0 auto; }
+  #knobDot { width:26px; height:26px; border-radius:50%; background:var(--acc); box-shadow:0 0 8px #39ff8899; position:absolute; left:47px; top:5px; pointer-events:none; }
+  .tog { display:inline-flex; gap:3px; align-items:center; }
+  #joyPad .lbl { color:var(--dim); font-size:11px; letter-spacing:1px; margin:6px 0 3px; text-align:center; }
+  details.adv summary { color:var(--dim); font-size:12px; cursor:pointer; margin-top:6px; }
   #banner { display:none; padding:5px 10px; background:#3a1015; color:#ffb3ba; border-bottom:1px solid var(--red); }
 </style>
 </head>
@@ -130,13 +143,48 @@
     <div class="sens" id="sensBox"><span class="k">status</span><span class="v" id="sensStatus">not connected</span></div>
     <div class="note">Values come from the local module's sensor service. Bare modules may have no sensors fitted; then the values stay zero.</div>
 
-    <h2>MOTOR / SPI COMMAND</h2>
-    <div class="row">
-      <input id="motorCmd" placeholder="hex, e.g. 41 31" maxlength="14" style="width:120px;background:#05080a;color:var(--fg);border:1px solid #2a3d45;font:inherit;padding:3px">
+    </span>
+    <h2>JOYSTICK / MOTOR PAD</h2>
+    <div id="joyPad" tabindex="0" title="Click the pad, then use the arrow keys for UP, DOWN, LEFT, RIGHT">
+      <div class="padtop">
+        <div class="padgrid">
+          <span></span><button class="padBtn" data-code="0x0101" title="UP 0x0101">&#9650;</button><span></span>
+          <button class="padBtn" data-code="0x0103" title="LEFT 0x0103">&#9664;</button><span></span><button class="padBtn" data-code="0x0104" title="RIGHT 0x0104">&#9654;</button>
+          <span></span><button class="padBtn" data-code="0x0102" title="DOWN 0x0102">&#9660;</button><span></span>
+        </div>
+        <div class="shapecol">
+          <button class="padBtn" data-code="0x0201" title="TRIANGLE 0x0201">&#9651;</button><button class="padBtn" data-code="0x0203" title="CIRCLE 0x0203">&#9675;</button>
+          <button class="padBtn" data-code="0x0202" title="SQUARE 0x0202">&#9633;</button><button class="padBtn" data-code="0x0204" title="CROSS 0x0204">&#10005;</button>
+        </div>
+      </div>
+      <div class="lbl">KNOB</div>
+      <div id="knob"><div id="knobDot"></div></div>
+      <div class="lbl">MODE</div>
+      <div class="row" style="justify-content:center">
+        <label class="chk"><input type="radio" name="padMode" class="padMode" value="0x0301"> 1</label>
+        <label class="chk"><input type="radio" name="padMode" class="padMode" value="0x0302"> 2</label>
+        <label class="chk"><input type="radio" name="padMode" class="padMode" value="0x0303"> 3</label>
+      </div>
+      <div class="lbl">TOGGLES</div>
+      <div class="row" style="justify-content:center">
+        <label class="chk tog"><input type="checkbox" class="padTog" data-on="0x0401" data-off="0x0501"> A</label>
+        <label class="chk tog"><input type="checkbox" class="padTog" data-on="0x0402" data-off="0x0502"> B</label>
+        <label class="chk tog"><input type="checkbox" class="padTog" data-on="0x0403" data-off="0x0503"> C</label>
+        <label class="chk tog"><input type="checkbox" class="padTog" data-on="0x0404" data-off="0x0504"> D</label>
+      </div>
+      <div class="kv" style="margin-top:6px">Angle: <b id="joyAngle">0</b>&deg; &nbsp; Last code: <b id="joyLast">none</b></div>
+      <div class="note" id="joyNote">Drag the knob. Codes go to the motor characteristic as 2 bytes, low byte first. Arrow keys work while the pad has focus.</div>
+    </div>
+    <div class="note serOnly" id="joySerialNote">The joystick pad needs Bluetooth. The serial bridge has no motor command.</div>
+    <details class="adv"><summary>Advanced: raw hex motor command</summary>
+    <div class="row" style="margin-top:4px">
+      <input id="motorCmd" placeholder="hex, e.g. 01 01" maxlength="14" style="width:120px;background:#05080a;color:var(--fg);border:1px solid #2a3d45;font:inherit;padding:3px">
       <button id="btnMotor" disabled>Send to SPI</button>
     </div>
-    <div class="note">Writes the motor service command characteristic. The firmware copies up to 5 bytes and sends the first 2 over SPI2.</div>
+    <div class="note">Writes the motor service command characteristic as raw bytes, in the order typed. The firmware copies up to 5 bytes and sends the first 2 over SPI2.</div>
+    </details>
 
+    <span class="bleOnly">
     <h2>GATT SERVICES FOUND</h2>
     <div class="kv" id="gattMap">not connected</div>
     </span>
@@ -189,6 +237,7 @@ const UUID = {
   sensorSvc: "0020bc9a-7856-3412-7856-341278563412",
   motorSvc:  "0030bc9a-7856-3412-7856-341278563412",
   motorCmd:  "0130bc9a-7856-3412-7856-341278563412",
+  motorJoy:  "0230bc9a-7856-3412-7856-341278563412",
 };
 /* Sensor service 0020bc9a characteristics (sensor_server.c:103-111), all READ + NOTIFY. */
 const SENSORS = [
@@ -301,6 +350,10 @@ function refreshUi(){
   $("btnSensRead").disabled = !sensOk; $("chkSensLive").disabled = !sensOk;
   for (const b of document.querySelectorAll(".btnView")) b.disabled = !(c && !isSerial() && (S.chState || S.chMotor));
   $("btnMotor").disabled = !(c && !isSerial() && S.chMotor);
+  const padOn = c && !isSerial() && !!S.chMotor;
+  $("joyPad").classList.toggle("off", !padOn);
+  for (const el of $("joyPad").querySelectorAll("button, input")) el.disabled = !padOn;
+  $("joyNote").textContent = isSerial() ? "Not available in serial mode." : !c ? "Connect over Bluetooth to use the pad." : !S.chMotor ? "This module does not expose the motor characteristic." : "Drag the knob. Codes go to motor characteristic " + (S.motorUuid || "") + " as 2 bytes, low byte first. Arrow keys work while the pad has focus.";
 }
 function renderList(){
   const box = $("devs"); box.innerHTML = "";
@@ -607,10 +660,11 @@ async function discoverExtras(){
   } catch(e){ raw("er", "sensor service not found: " + e.message); }
   try {
     const m = await S.server.getPrimaryService(UUID.motorSvc);
-    S.chMotor = await m.getCharacteristic(UUID.motorCmd);
+    try { S.chMotor = await m.getCharacteristic(UUID.motorCmd); S.motorUuid = "0130bc9a"; }
+    catch(e1) { S.chMotor = await m.getCharacteristic(UUID.motorJoy); S.motorUuid = "0230bc9a"; }
     S.gattFound.push("motor");
   } catch(e){ raw("er", "motor service not found: " + e.message); }
-  const names = { chat:"Chat ABC0", bconnection:"Scan/link 0040bc9a", sensor:"Sensors 0020bc9a (" + Object.keys(S.sensChars).length + " of 8)", motor:"Motor 0030bc9a" };
+  const names = { chat:"Chat ABC0", bconnection:"Scan/link 0040bc9a", sensor:"Sensors 0020bc9a (" + Object.keys(S.sensChars).length + " of 8)", motor:"Motor 0030bc9a (" + (S.motorUuid || "?") + ")" };
   $("gattMap").textContent = S.gattFound.map(k => names[k]).join(", ") + (S.gattFound.includes("sensor") ? "" : ", no sensor service") + (S.gattFound.includes("motor") ? "" : ", no motor service");
   renderSensors();
 }
@@ -702,6 +756,66 @@ async function readCachedList(){
     refreshUi(); renderList();
   } catch(e){ logMsg("err", "Reading the cached list failed: " + e.message); }
 }
+
+/* ---------- joystick / motor pad (Bluetooth mode) ----------
+ * Codes from docs/motor.md (phone app joystick screen), 16-bit, sent little-endian.
+ * Firmware: motor service 0030bc9a has one characteristic, MCMD 0130bc9a (motor_server.c:91-92).
+ * 0230bc9a from the app doc does not exist in the V2.5 source; it is tried only as a fallback. */
+const JOY = { angle:0, lastSent:0, timer:null, pending:null, dragging:false };
+function joyCodeBytes(code){ return new Uint8Array([code & 0xff, (code >> 8) & 0xff]); }
+async function sendPadCode(code, label){
+  const hx = "0x" + code.toString(16).toUpperCase().padStart(4, "0");
+  if (isSerial()){ return; }
+  if (!S.connected || !S.chMotor){ logMsg("err", "Motor characteristic not available."); return; }
+  const b = joyCodeBytes(code);
+  try {
+    await writeChar(S.chMotor, b, "MOTOR PAD " + (label || "") + " " + hx);
+    $("joyLast").textContent = hx + " [" + hex(b) + "]" + (label ? " " + label : "");
+  } catch(e){ logMsg("err", "Pad command " + hx + " failed: " + e.message); }
+}
+function knobPlace(angle){
+  const r = 42, a = angle * Math.PI / 180;   // 0 = up, clockwise
+  const x = 60 + r * Math.sin(a) - 13, y = 60 - r * Math.cos(a) - 13;
+  $("knobDot").style.left = x.toFixed(1) + "px"; $("knobDot").style.top = y.toFixed(1) + "px";
+  $("knobDot").style.top = y.toFixed(1) + "px";
+  $("joyAngle").textContent = String(angle);
+}
+function knobAngleFromEvent(ev){
+  const rc = $("knob").getBoundingClientRect();
+  const dx = ev.clientX - (rc.left + rc.width / 2), dy = ev.clientY - (rc.top + rc.height / 2);
+  let a = Math.round(Math.atan2(dx, -dy) * 180 / Math.PI);
+  if (a < 0) a += 360;
+  return a;
+}
+function knobQueue(angle){
+  JOY.angle = angle; knobPlace(angle);
+  JOY.pending = 0x1000 + angle;
+  if (JOY.timer) return;
+  const wait = Math.max(0, 100 - (Date.now() - JOY.lastSent));
+  JOY.timer = setTimeout(() => {
+    JOY.timer = null;
+    if (JOY.pending !== null){ const c = JOY.pending; JOY.pending = null; JOY.lastSent = Date.now(); sendPadCode(c, "knob " + (c - 0x1000) + " deg"); }
+  }, wait);
+}
+function knobFlush(){
+  if (JOY.timer){ clearTimeout(JOY.timer); JOY.timer = null; }
+  if (JOY.pending !== null){ const c = JOY.pending; JOY.pending = null; JOY.lastSent = Date.now(); sendPadCode(c, "knob " + (c - 0x1000) + " deg"); }
+}
+(function wirePad(){
+  for (const b of document.querySelectorAll(".padBtn")) b.onclick = () => sendPadCode(parseInt(b.dataset.code, 16), b.title.split(" ")[0]);
+  for (const r of document.querySelectorAll(".padMode")) r.onchange = () => { if (r.checked) sendPadCode(parseInt(r.value, 16), "mode"); };
+  for (const t of document.querySelectorAll(".padTog")) t.onchange = () => sendPadCode(parseInt(t.checked ? t.dataset.on : t.dataset.off, 16), "toggle " + t.parentElement.textContent.trim() + (t.checked ? " ON" : " OFF"));
+  const k = $("knob");
+  k.addEventListener("pointerdown", (ev) => { if ($("joyPad").classList.contains("off")) return; JOY.dragging = true; try { k.setPointerCapture(ev.pointerId); } catch(_){} knobQueue(knobAngleFromEvent(ev)); ev.preventDefault(); });
+  k.addEventListener("pointermove", (ev) => { if (JOY.dragging) knobQueue(knobAngleFromEvent(ev)); });
+  const end = () => { if (JOY.dragging){ JOY.dragging = false; knobFlush(); } };
+  k.addEventListener("pointerup", end); k.addEventListener("pointercancel", end);
+  $("joyPad").addEventListener("keydown", (ev) => {
+    const map = { ArrowUp:0x0101, ArrowDown:0x0102, ArrowLeft:0x0103, ArrowRight:0x0104 };
+    if (ev.key in map && !$("joyPad").classList.contains("off")){ ev.preventDefault(); sendPadCode(map[ev.key], ev.key.replace("Arrow", "").toUpperCase()); }
+  });
+  knobPlace(0);
+})();
 /* ---------- wiring ---------- */
 $("btnConnect").onclick = () => { S.userDisconnect = false; if (isSerial()) serOpen(); else connectClicked(); };
 $("btnDisconnect").onclick = () => { if (isSerial()) serClose(true); else disconnectClicked(); };
@@ -883,7 +997,7 @@ async function serClose(byUser){
 modeBanner();
 logMsg("sys", "Ready. Bluetooth: power the module, keep the phone app disconnected, click Connect module. Serial: wire the USB-UART to the bridge module (see WIRING.md), pick Serial, click Open serial port.");
 refreshUi();
-window.RFOXiAChat = { splitUtf8, djb2hex, parseList, S, UUID, SER, serLine, decodeSensor, renderList, refreshUi };
+window.RFOXiAChat = { splitUtf8, djb2hex, parseList, S, UUID, SER, serLine, decodeSensor, renderList, refreshUi, sendPadCode, joyCodeBytes, JOY };
 </script>
 </body>
 </html>
