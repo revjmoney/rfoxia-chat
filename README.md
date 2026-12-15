@@ -17,6 +17,7 @@ Chat, GPS tracking, push-to-talk voice and control for **RFOXiA MultiNav Pro+** 
 | Page, docs, case and ready-built downloads | https://github.com/revjmoney/rfoxia-chat |
 | Android app and firmware downloads | https://github.com/revjmoney/rfoxia-chat/releases/latest |
 | Full firmware source | https://github.com/revjmoney/simian-multinav-firmware |
+| ESP32 USB bridge (power + PC link for a module) | [esp32-bridge/](esp32-bridge/) |
 | Upstream RFOXiA firmware | https://github.com/RFOXiA/MultiNav-Pro-Long-Range-BLE-Module-Firmware-STM32WB07 |
 | RFOXiA | https://rfoxia.com/ |
 
@@ -74,6 +75,9 @@ See [firmware/README.md](firmware/README.md) for how to build, how to flash with
 No warranty. Flash at your own risk. Tested only on my own hardware.
 
 ## Wiring
+
+**ESP32 instead of an FT232:** the [ESP32 USB bridge](esp32-bridge/) powers the module from its 3.3 V regulator and links it to the PC over USB. Builds for the classic ESP32, S3 and C3 are in the release.
+
 
 [WIRING.md](WIRING.md) shows how to wire a USB-serial adapter (an FT232RL set to 3.3 V works well) to the module, with a [diagram](wiring-diagram.svg). It includes the power warning: the 3.3 V pins of most USB-serial adapters are too weak for transmit peaks of about 100 mA or more, so use a proper 3.3 V supply.
 

@@ -90,6 +90,19 @@ TX/RX are most likely named from the GPS receiver's side. Try adapter TXD to "TX
 - Unplug a GNSS module from CON4 if one is fitted. Its TX drives PB14 and would fight the adapter.
 - Screw the antenna on before powering. The board has an external power amplifier.
 
+## ESP32 as the USB link and power
+
+An ESP32 dev board can replace the FT232 and power the module at the same time. Flash it with the [ESP32 USB bridge](esp32-bridge/), then wire (classic ESP32):
+
+| ESP32 | Module CON4 (outer column) |
+|---|---|
+| G17 (TX2) | RX, row 3 |
+| G16 (RX2) | TX, row 2 |
+| 3V3 | VDD, row 1 |
+| GND | GND, row 4 |
+
+Open the page in Serial mode on the ESP32's COM port at 115200. If the module's banner never shows, swap G16 and G17.
+
 ## 3. Power warning
 
 **The 3.3V pins of most USB-serial adapters are too weak for the module's transmit peaks of about 100 mA or more. Use a proper 3.3V supply.**
