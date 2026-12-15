@@ -1,0 +1,1440 @@
+From 1f9719acaab28e909af7d79e9a386994cb083a08 Mon Sep 17 00:00:00 2001
+From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 01:39:51 -0500
+Subject: [PATCH 1/5] Simian: voice relay service, module name/PIN config, PIN
+ pairing gate
+
+---
+ Core/Inc/app_conf.h                    |  10 +-
+ Core/Src/main.c                        |   2 +
+ STM32WB07CCVX_FLASH.ld                 |   8 +-
+ STM32_BLE/App/app_ble.c                |  39 ++--
+ STM32_BLE/App/bconnection_server.c     |   2 +-
+ STM32_BLE/App/bconnection_server_app.c |  34 +++
+ STM32_BLE/App/chat_server_app.c        |   2 +
+ STM32_BLE/App/dual_role_manager.c      |  11 +-
+ STM32_BLE/App/dual_role_manager.h      |   2 +
+ STM32_BLE/App/module_config.c          | 274 +++++++++++++++++++++++++
+ STM32_BLE/App/module_config.h          |  73 +++++++
+ STM32_BLE/App/motor_server_app.c       |   2 +
+ STM32_BLE/App/uart_chat_bridge.c       |  15 ++
+ STM32_BLE/App/voice_server.c           | 133 ++++++++++++
+ STM32_BLE/App/voice_server.h           |  36 ++++
+ 15 files changed, 622 insertions(+), 21 deletions(-)
+ create mode 100644 STM32_BLE/App/module_config.c
+ create mode 100644 STM32_BLE/App/module_config.h
+ create mode 100644 STM32_BLE/App/voice_server.c
+ create mode 100644 STM32_BLE/App/voice_server.h
+
+diff --git a/Core/Inc/app_conf.h b/Core/Inc/app_conf.h
+index 14d7c1f..4adf497 100644
+--- a/Core/Inc/app_conf.h
++++ b/Core/Inc/app_conf.h
+@@ -171,7 +171,7 @@
+  * Define IO Authentication
+  */
+ #define CFG_BONDING_MODE                    (1)
+-#define CFG_FIXED_PIN                       (111111)
++#define CFG_FIXED_PIN                       (696969)  /* Simian: default only; real PIN is ModuleCfg_Pin() */
+ 
+ /* UART chat bridge (USART1, PB14 = RX, PB15 = TX).
+  * 1 = lines typed on USART1 are sent as chat to the linked far module and
+@@ -190,17 +190,17 @@
+ /**
+  * Define IO capabilities
+  */
+-#define CFG_IO_CAPABILITY                   GAP_IO_CAP_DISPLAY_YES_NO
++#define CFG_IO_CAPABILITY                   GAP_IO_CAP_DISPLAY_ONLY   /* Simian: module shows nothing; phone types the saved PIN */
+ 
+ /**
+  * Define MITM modes
+  */
+-#define CFG_MITM_PROTECTION                 GAP_MITM_PROTECTION_NOT_REQUIRED
++#define CFG_MITM_PROTECTION                 GAP_MITM_PROTECTION_REQUIRED   /* Simian: PIN pairing */
+ 
+ /**
+  * Define Secure Connections Support
+  */
+-#define CFG_SC_SUPPORT                      GAP_SC_NOT_SUPPORTED
++#define CFG_SC_SUPPORT                      GAP_SC_OPTIONAL   /* Simian: LE Secure Connections when the phone supports it */
+ 
+ /**
+  * Define Keypress Notification Support
+@@ -289,7 +289,7 @@
+  * Maximum number of attributes that can be stored in the GATT database in addition to the attributes number already defined for the GATT and GAP services
+  * (BLE_STACK_NUM_GATT_MANDATORY_ATTRIBUTES value on STM32_BLE middleware, ble_stack.h header file).
+  */
+-#define CFG_BLE_NUM_GATT_ATTRIBUTES                     (48)  /* Sensor(25) + Motor(3) + BConnection(7) + Chat(6) = 41 used; margin for future.
++#define CFG_BLE_NUM_GATT_ATTRIBUTES                     (54)  /* Sensor(25) + Motor(3) + BConnection(7) + Chat(6) + Simian Voice(6) = 47 used; margin for future.
+                                                               * Was 30: too small -> Chat Server aci_gatt_srv_add_service failed with
+                                                               * 0x87 BLE_STATUS_OUT_OF_MEMORY and chat service never existed in GATT DB. */
+ 
+diff --git a/Core/Src/main.c b/Core/Src/main.c
+index de4ab4e..338b89e 100644
+--- a/Core/Src/main.c
++++ b/Core/Src/main.c
+@@ -30,6 +30,7 @@
+ 
+ /* Private includes ----------------------------------------------------------*/
+ /* USER CODE BEGIN Includes */
++#include "module_config.h"
+ #include <stdio.h>
+ #include <math.h>
+ #include "stm32wb07.h"
+@@ -460,6 +461,7 @@ int main(void)
+   {
+     /* USER CODE END WHILE */
+     MX_APPE_Process();
++    ModuleCfg_Process();   /* Simian: config save/reboot, phone PIN-pairing gate */
+ 
+     /* USER CODE BEGIN 3 */
+ #if (CFG_UART_CHAT_BRIDGE != 0)
+diff --git a/STM32WB07CCVX_FLASH.ld b/STM32WB07CCVX_FLASH.ld
+index 11498c1..a56dbe8 100644
+--- a/STM32WB07CCVX_FLASH.ld
++++ b/STM32WB07CCVX_FLASH.ld
+@@ -52,7 +52,13 @@ FLASH_NVM_DATASIZE   = (4*1024);
+ 
+ 
+ MEMORY_FLASH_APP_OFFSET = DEFINED(MEMORY_FLASH_APP_OFFSET) ? (MEMORY_FLASH_APP_OFFSET) : (0) ;
+-MEMORY_FLASH_APP_SIZE = DEFINED(MEMORY_FLASH_APP_SIZE) ? (MEMORY_FLASH_APP_SIZE) : (_MEMORY_FLASH_SIZE_ - FLASH_NVM_DATASIZE - MEMORY_FLASH_APP_OFFSET);
++/* Simian MultiNav+: one 2 KB page just below the BLE NVM keeps the module
++ * name, PIN and security setting (module_config.c). */
++SIMIAN_CFG_SIZE      = (2*1024);
++_simian_cfg_start    = _MEMORY_FLASH_END_ + 1 - FLASH_NVM_DATASIZE - SIMIAN_CFG_SIZE;
++_simian_flash_base   = _MEMORY_FLASH_BEGIN_;
++
++MEMORY_FLASH_APP_SIZE = DEFINED(MEMORY_FLASH_APP_SIZE) ? (MEMORY_FLASH_APP_SIZE) : (_MEMORY_FLASH_SIZE_ - FLASH_NVM_DATASIZE - SIMIAN_CFG_SIZE - MEMORY_FLASH_APP_OFFSET);
+ 
+ 
+ /* Entry Point */
+diff --git a/STM32_BLE/App/app_ble.c b/STM32_BLE/App/app_ble.c
+index 521426f..0153a7a 100644
+--- a/STM32_BLE/App/app_ble.c
++++ b/STM32_BLE/App/app_ble.c
+@@ -42,6 +42,8 @@
+ #include "chat_server.h"
+ #include "chat_server_app.h"
+ #include "gatt_client_app.h"
++#include "voice_server.h"
++#include "module_config.h"
+ /* Private includes ----------------------------------------------------------*/
+ /* USER CODE BEGIN Includes */
+ #include "dual_role_manager.h"
+@@ -173,7 +175,11 @@ static const char a_GapDeviceName[] = {  'R', 'F', 'O', 'X', 'i', 'A', ' ', 'B',
+ /**
+  * Advertising Data
+  */
+-uint8_t a_AdvData[] =
++/* Simian: name is user-settable (module_config.c), so the payload is built at
++ * runtime by ModuleCfg_BuildAdvData(): flags + name + the 0xFFFF/MAC marker
++ * below. a_AdvData_len holds the real length. */
++static uint8_t a_AdvData_len;
++uint8_t a_AdvData[31] =
+ {
+   2, AD_TYPE_FLAGS, FLAG_BIT_LE_GENERAL_DISCOVERABLE_MODE|FLAG_BIT_BR_EDR_NOT_SUPPORTED,
+   11, AD_TYPE_COMPLETE_LOCAL_NAME, 'R', 'F', 'O', 'X', 'i', 'A', ' ', 'B', 'L', 'E',  /* Complete name */
+@@ -497,6 +503,7 @@ void BLE_Init(void)
+   {
+     APP_DBG_MSG("  Success: aci_gap_set_security_requirements command\n");
+   }
++  ModuleCfg_OnBleReady();   /* Simian: GAP name from config, wipe stale bonds */
+ 
+   /**
+    * Initialize Filter Accept List
+@@ -584,7 +591,7 @@ void BLE_STACK_ProcessRequest(void)
+ void APP_BLE_Init(void)
+ {
+   /* USER CODE BEGIN APP_BLE_Init_1 */
+-
++  ModuleCfg_Init();   /* Simian: load module name / PIN / security from flash */
+   /* USER CODE END APP_BLE_Init_1 */
+   UTIL_SEQ_RegTask(1U << CFG_TASK_BLE_STACK, UTIL_SEQ_RFU, BLEStack_Process);
+   UTIL_SEQ_RegTask(1U << CFG_TASK_VTIMER, UTIL_SEQ_RFU, VTimer_Process);
+@@ -616,6 +623,7 @@ void APP_BLE_Init(void)
+   BCONNECTION_SERVER_APP_Init();  // Now enabled with increased GATT attributes
+   CHAT_SERVER_Init();              // Chat service for phone-to-phone messaging
+   CHAT_SERVER_APP_Init();          // Chat service application layer
++  VOICE_SERVER_Init();             // Simian: voice relay (registered last: no existing handle moves)
+   // UART_RELAY_SERVICE_Init();      // TODO: Fix UART service compilation errors
+   APP_DBG_MSG("End of Services and Characteristics creation\n");
+   APP_DBG_MSG("\n");
+@@ -682,6 +690,13 @@ void BLEEVT_App_Notification(const hci_pckt *hci_pckt)
+ 
+   switch (p_event_pckt->evt) /* evt field is at same offset in hci_event_pckt and hci_event_ext_pckt */
+   {
++  case HCI_ENCRYPTION_CHANGE_EVT_CODE:
++    {
++      hci_encryption_change_event_rp0 *p_enc = (hci_encryption_change_event_rp0 *)p_event_pckt->data;
++      ModuleSec_OnEncryptionChange(p_enc->Connection_Handle, p_enc->Status, p_enc->Encryption_Enabled);
++    }
++    break;
++
+   case HCI_DISCONNECTION_COMPLETE_EVT_CODE:
+     {
+       hci_disconnection_complete_event_rp0 *p_disconnection_complete_event;
+@@ -1072,7 +1087,9 @@ void BLEEVT_App_Notification(const hci_pckt *hci_pckt)
+         {
+           APP_DBG_MSG(">>== ACI_GAP_PASSKEY_REQ_VSEVT_CODE\n");
+ 
+-          ret = aci_gap_passkey_resp(bleAppContext.BleApplicationContext_legacy.connectionHandle, CFG_FIXED_PIN);
++          /* Simian: answer on the connection that asked, with the saved PIN */
++          ret = aci_gap_passkey_resp(((aci_gap_passkey_req_event_rp0 *)p_blecore_evt->data)->Connection_Handle,
++                                     ModuleCfg_Pin());
+           if (ret != BLE_STATUS_SUCCESS)
+           {
+             APP_DBG_MSG("==>> aci_gap_passkey_resp : Fail, reason: 0x%02X\n", ret);
+@@ -1133,6 +1150,7 @@ void BLEEVT_App_Notification(const hci_pckt *hci_pckt)
+           APP_DBG_MSG("\n");
+ 
+           /* USER CODE BEGIN ACI_GAP_PAIRING_COMPLETE_VSEVT_CODE*/
++          ModuleSec_OnPairingComplete(p_pairing_complete->Connection_Handle, p_pairing_complete->Status);
+ 
+           /* USER CODE END ACI_GAP_PAIRING_COMPLETE_VSEVT_CODE*/
+         }
+@@ -1197,7 +1215,7 @@ void BLEEVT_App_Notification(const hci_pckt *hci_pckt)
+             APP_DBG_MSG("     - Device Name: '%s'\n", device_name);
+             
+             /* Check if it's a peer module (contains "RFOXiA") */
+-            if (strstr(device_name, "RFOXiA") != NULL)
++            if (strstr(device_name, "RFOXiA") != NULL || DualRole_IsKnownModule(g_pending_classify_addr))
+             {
+               /* It's a peer module - reclassify! */
+               APP_DBG_MSG("     - ✅ RECLASSIFIED AS PEER (device name contains 'RFOXiA')\n");
+@@ -1396,7 +1414,7 @@ static void connection_complete_event(uint8_t Status,
+       {
+         if (memcmp(Peer_Address, device_list[i].addr, 6) == 0)
+         {
+-          if (strstr(device_list[i].name, "RFOXiA") != NULL)
++          if (device_list[i].is_module || strstr(device_list[i].name, "RFOXiA") != NULL)
+           {
+             is_peer_connection = 1;
+             APP_DBG_MSG("     - Type: PEER (RFOXiA module from scan list: %s)\n", device_list[i].name);
+@@ -1737,17 +1755,12 @@ void APP_BLE_Procedure_Gap_Peripheral(ProcGapPeripheralId_t ProcGapPeripheralId)
+       }
+ 
+       /* Patch bd_address into manufacturer specific data bytes [19..24] before advertising */
+-      a_AdvData[19] = bd_address[0];
+-      a_AdvData[20] = bd_address[1];
+-      a_AdvData[21] = bd_address[2];
+-      a_AdvData[22] = bd_address[3];
+-      a_AdvData[23] = bd_address[4];
+-      a_AdvData[24] = bd_address[5];
++      a_AdvData_len = ModuleCfg_BuildAdvData(a_AdvData, bd_address);   /* Simian: name + MAC marker */
+       APP_DBG_MSG("==>> BD address in advert: %02X:%02X:%02X:%02X:%02X:%02X\n",
+                   bd_address[5], bd_address[4], bd_address[3],
+                   bd_address[2], bd_address[1], bd_address[0]);
+ 
+-      status = aci_gap_set_advertising_data(0, ADV_COMPLETE_DATA, sizeof(a_AdvData), (uint8_t*) a_AdvData);
++      status = aci_gap_set_advertising_data(0, ADV_COMPLETE_DATA, a_AdvData_len, (uint8_t*) a_AdvData);
+       if (status != BLE_STATUS_SUCCESS)
+       {
+         APP_DBG_MSG("==>> aci_gap_set_advertising_data Failed, result: 0x%02X\n", status);
+@@ -1809,7 +1822,7 @@ void APP_BLE_Procedure_Gap_Peripheral(ProcGapPeripheralId_t ProcGapPeripheralId)
+            * name, so the name AD element has to be present on this set too.
+            * a_AdvData already has bd_address patched in above. */
+           peer_status = aci_gap_set_advertising_data(PEER_ADV_HANDLE, ADV_COMPLETE_DATA,
+-                                                    sizeof(a_AdvData), (uint8_t*) a_AdvData);
++                                                    a_AdvData_len, (uint8_t*) a_AdvData);
+           if (peer_status != BLE_STATUS_SUCCESS)
+           {
+             APP_DBG_MSG("==>> PEER Coded adv DATA failed: 0x%02X\n", peer_status);
+diff --git a/STM32_BLE/App/bconnection_server.c b/STM32_BLE/App/bconnection_server.c
+index 833613d..e172bbe 100644
+--- a/STM32_BLE/App/bconnection_server.c
++++ b/STM32_BLE/App/bconnection_server.c
+@@ -60,7 +60,7 @@ typedef struct{
+ /* Private macros ------------------------------------------------------------*/
+ #define CHARACTERISTIC_DESCRIPTOR_ATTRIBUTE_OFFSET        2
+ #define CHARACTERISTIC_VALUE_ATTRIBUTE_OFFSET             1
+-#define BLIST_STATE_CHAR_SIZE        1	/* BList state Char Characteristic size */
++#define BLIST_STATE_CHAR_SIZE        64	/* Simian: was 1; config commands (0xC1 name, 0xC2 PIN) are longer */
+ #define BLIST_CHAR_SIZE        255	/* BList Char Characteristic size */
+ /* USER CODE BEGIN PM */
+ 
+diff --git a/STM32_BLE/App/bconnection_server_app.c b/STM32_BLE/App/bconnection_server_app.c
+index db1a36e..a5ee744 100644
+--- a/STM32_BLE/App/bconnection_server_app.c
++++ b/STM32_BLE/App/bconnection_server_app.c
+@@ -28,6 +28,9 @@
+ #include "sensor_server_app.h"  /* For SENSOR_SERVER_APP_Handle_ViewChange() */
+ #include "stm32_seq.h"
+ #include "dual_role_manager.h"
++#include "module_config.h"
++#include <stdio.h>
++static void BCONNECTION_SERVER_APP_ConfigCmd(const uint8_t *p, uint16_t len, uint16_t conn);
+ 
+ /* External functions --------------------------------------------------------*/
+ extern void BLE_Init(void);  /* For clean BLE stack restart */
+@@ -146,7 +149,14 @@ void BCONNECTION_SERVER_Notification(BCONNECTION_SERVER_NotificationEvt_t *p_Not
+ 		
+ 		//index to select
+     	//read char send
++    	if (!ModuleSec_Allowed(p_Notification->ConnectionHandle)) break;   /* Simian */
+     	uint8_t cmd=p_Notification->DataTransfered.p_Payload[0];
++    	if (cmd >= MODCFG_CMD_SET_NAME && cmd <= MODCFG_CMD_INFO) {   /* Simian config */
++    		BCONNECTION_SERVER_APP_ConfigCmd(p_Notification->DataTransfered.p_Payload,
++    		                                 p_Notification->DataTransfered.Length,
++    		                                 p_Notification->ConnectionHandle);
++    		break;
++    	}
+     	APP_DBG_MSG(">>>>>>>>>>> cmd : 0x%x <<<<<<<<<<<<<\n",cmd);
+     	switch (cmd) {
+     	case 0:
+@@ -790,3 +800,27 @@ __USED void BCONNECTION_SERVER_Blist_char_SendNotification(void) /* Property Not
+ /* USER CODE BEGIN FD_LOCAL_FUNCTIONS*/
+ 
+ /* USER CODE END FD_LOCAL_FUNCTIONS*/
++
++/* Simian MultiNav+: module name / PIN / security commands (see module_config.h).
++ * Reply goes back on B_STATE as ASCII starting with "CFG" so it can't be
++ * mistaken for a 1-byte state value. */
++static void BCONNECTION_SERVER_APP_ConfigCmd(const uint8_t *p, uint16_t len, uint16_t conn)
++{
++  char out[64];
++  ModCfg_Result_t r = MODCFG_OK;
++  switch (p[0]) {
++    case MODCFG_CMD_SET_NAME: r = ModuleCfg_SetName(p + 1, len - 1); break;
++    case MODCFG_CMD_SET_PIN:  r = ModuleCfg_SetPin(p + 1, len - 1); break;
++    case MODCFG_CMD_SECURITY: r = (len >= 2) ? ModuleCfg_SetSecurity(p[1] == '1') : MODCFG_BAD_ARG; break;
++    default: break;
++  }
++  int n;
++  if (r == MODCFG_BAD_ARG)   n = snprintf(out, sizeof out, "CFG ERR bad value");
++  else if (r == MODCFG_BUSY) n = snprintf(out, sizeof out, "CFG ERR busy saving");
++  else if (p[0] == MODCFG_CMD_INFO) n = ModuleCfg_Describe(out, sizeof out);
++  else                       n = snprintf(out, sizeof out, "CFG OK saved, rebooting");
++  if (n < 0) return;
++  if (n >= (int)sizeof out) n = sizeof out - 1;
++  BCONNECTION_SERVER_Data_t d = { .p_Payload = (uint8_t *)out, .Length = (uint8_t)n };
++  BCONNECTION_SERVER_NotifyValue(BCONNECTION_SERVER_BLIST_STATE_CHAR, &d, conn);
++}
+\ No newline at end of file
+diff --git a/STM32_BLE/App/chat_server_app.c b/STM32_BLE/App/chat_server_app.c
+index bed87a5..0f2f5a4 100644
+--- a/STM32_BLE/App/chat_server_app.c
++++ b/STM32_BLE/App/chat_server_app.c
+@@ -29,6 +29,7 @@
+ #include "gatt_client_app.h"
+ #include "stm32_seq.h"
+ #include "uart_chat_bridge.h"
++#include "module_config.h"
+ 
+ /* Private includes ----------------------------------------------------------*/
+ /* Private typedef -----------------------------------------------------------*/
+@@ -71,6 +72,7 @@ void CHAT_SERVER_Notification(CHAT_SERVER_NotificationEvt_t *p_Notification)
+     case CHAT_SERVER_WRITE_CHAR_WRITE_NO_RESP_EVT:
+       {
+         /* Message received - check WHO sent it to prevent relay loops */
++        if(!ModuleSec_Allowed(p_Notification->ConnectionHandle)) break;   /* Simian: phone must pair with PIN */
+         if(p_Notification->DataTransfered.Length <= CHAT_MESSAGE_MAX_SIZE)
+         {
+           memcpy(g_message_buffer, p_Notification->DataTransfered.p_Payload, p_Notification->DataTransfered.Length);
+diff --git a/STM32_BLE/App/dual_role_manager.c b/STM32_BLE/App/dual_role_manager.c
+index b38144d..ee0f796 100644
+--- a/STM32_BLE/App/dual_role_manager.c
++++ b/STM32_BLE/App/dual_role_manager.c
+@@ -25,6 +25,7 @@
+ #include "gatt_client_app.h"     /* For subscribing to peer sensors */
+ #include "ble.h"
+ #include "stm32_seq.h"           /* For UTIL_SEQ_SetTask */
++#include "module_config.h"       /* Simian: module marker in adverts */
+ #include <string.h>
+ #include <stdlib.h>  /* For malloc/free in test data exchange */
+ 
+@@ -383,7 +384,8 @@ void DualRole_OnAdvertisingReport(uint8_t addr_type, uint8_t *addr, uint8_t data
+     device_list[device_count].name[name_len] = '\0';
+     device_list[device_count].name_len = name_len;
+     device_list[device_count].rssi = rssi;
+-    
++    device_list[device_count].is_module = ModuleCfg_AdvHasModuleMarker(adv_data, data_len);
++
+     APP_DBG_MSG("[%d] Found: %s (%02X:%02X:%02X:%02X:%02X:%02X) RSSI: %d dBm\n", 
+                 device_count + 1,
+                 device_name,
+@@ -1091,6 +1093,13 @@ DualRole_Context_t* DualRole_GetContext(void)
+     return &g_dual_role_ctx;
+ }
+ 
++uint8_t DualRole_IsKnownModule(const uint8_t *addr)
++{
++    for (uint8_t i = 0; i < device_count && i < MAX_DEVICES; i++)
++        if (memcmp(device_list[i].addr, addr, 6) == 0) return device_list[i].is_module;
++    return 0;
++}
++
+ void DualRole_CheckAdvertisingTimeout(void)
+ {
+     /* Check if we're waiting for user to connect after scan */
+diff --git a/STM32_BLE/App/dual_role_manager.h b/STM32_BLE/App/dual_role_manager.h
+index 8db3ddd..7269d6d 100644
+--- a/STM32_BLE/App/dual_role_manager.h
++++ b/STM32_BLE/App/dual_role_manager.h
+@@ -37,6 +37,7 @@ typedef struct {
+     char name[32];
+     uint8_t name_len;
+     int8_t rssi;
++    uint8_t is_module;   /* Simian: advert carries the RFOXiA 0xFFFF/MAC marker */
+ } DeviceInfo_t;
+ 
+ /* External device list variables (defined in dual_role_manager.c) */
+@@ -138,6 +139,7 @@ uint16_t DualRole_GetPhoneHandle(void);
+ uint16_t DualRole_GetPeerHandle(void);
+ uint8_t DualRole_IsPeerConnected(void);
+ DualRole_Context_t* DualRole_GetContext(void);
++uint8_t DualRole_IsKnownModule(const uint8_t *addr);   /* Simian: scanned with module marker */
+ 
+ /* Timeout management */
+ void DualRole_CheckAdvertisingTimeout(void);
+diff --git a/STM32_BLE/App/module_config.c b/STM32_BLE/App/module_config.c
+new file mode 100644
+index 0000000..876abfb
+--- /dev/null
++++ b/STM32_BLE/App/module_config.c
+@@ -0,0 +1,274 @@
++/**
++  ******************************************************************************
++  * @file    module_config.c
++  * @brief   Simian MultiNav+ module settings + phone-link security gate.
++  *          See module_config.h.
++  *
++  * Storage: one 2 KB flash page reserved by the linker script just below the
++  * BLE stack's NVM area (symbol _simian_cfg_start). Writes go through ST's
++  * flash_driver, which only erases/programs when the radio is idle long
++  * enough, so they are retried from the main loop until a window opens.
++  ******************************************************************************
++  */
++#include "app_common.h"
++#include "ble.h"
++#include "flash_driver.h"
++#include "stm32wb0x_hal.h"
++#include "module_config.h"
++#include "dual_role_manager.h"
++#include "gap_profile.h"
++#include <stddef.h>
++#include <string.h>
++#include <stdio.h>
++
++extern uint32_t _simian_cfg_start[];      /* linker: config page address */
++extern uint32_t _simian_flash_base[];     /* linker: start of main flash */
++
++#define CFG_MAGIC          0x564E4D53UL   /* "SMNV" */
++#define SEC_PAIR_TIMEOUT   30000U         /* ms an unpaired phone may stay connected */
++#define SEC_REQ_DELAY      600U           /* ms after connect before asking to pair */
++#define SAVE_GIVE_UP_MS    8000U
++
++typedef struct {
++  uint32_t magic;
++  uint32_t pin;
++  uint8_t  security;
++  uint8_t  name_len;
++  uint8_t  bonds_ok;          /* 0 = wipe bonds at next boot */
++  uint8_t  rsv;
++  char     name[20];
++  uint32_t crc;
++} ModCfg_t;                   /* 36 bytes = 9 words */
++
++static ModCfg_t s_cfg;
++
++/* save state machine */
++static enum { SV_IDLE, SV_ERASE, SV_WRITE, SV_REBOOT } s_sv;
++static uint8_t  s_sv_word, s_sv_reboot;
++static uint32_t s_sv_t0;
++static ModCfg_t s_sv_img;
++
++/* security state */
++static uint16_t s_phone = 0xFFFF;
++static uint32_t s_phone_t0;
++static uint8_t  s_authed, s_sec_requested, s_kick;
++
++static uint32_t cfg_crc(const ModCfg_t *c)
++{
++  const uint8_t *p = (const uint8_t *)c;
++  uint32_t h = 2166136261UL;                       /* FNV-1a */
++  for (uint32_t i = 0; i < offsetof(ModCfg_t, crc); i++) { h ^= p[i]; h *= 16777619UL; }
++  return h;
++}
++
++static void cfg_defaults(void)
++{
++  memset(&s_cfg, 0, sizeof(s_cfg));
++  s_cfg.magic = CFG_MAGIC;
++  s_cfg.pin = MODCFG_DEFAULT_PIN;
++  s_cfg.security = 1;
++  s_cfg.name_len = (uint8_t)strlen(MODCFG_DEFAULT_NAME);
++  memcpy(s_cfg.name, MODCFG_DEFAULT_NAME, s_cfg.name_len);
++  s_cfg.bonds_ok = 0;                              /* drop Just Works bonds from stock FW */
++}
++
++void ModuleCfg_Init(void)
++{
++  const ModCfg_t *f = (const ModCfg_t *)_simian_cfg_start;
++  if (f->magic == CFG_MAGIC && f->crc == cfg_crc(f) &&
++      f->name_len >= 1 && f->name_len <= MODCFG_NAME_MAX && f->pin <= 999999UL)
++  {
++    memcpy(&s_cfg, f, sizeof(s_cfg));
++    s_cfg.name[s_cfg.name_len] = '\0';
++  }
++  else cfg_defaults();
++}
++
++const char *ModuleCfg_Name(void)     { return s_cfg.name; }
++uint8_t     ModuleCfg_NameLen(void)  { return s_cfg.name_len; }
++uint32_t    ModuleCfg_Pin(void)      { return s_cfg.pin; }
++uint8_t     ModuleCfg_SecurityOn(void) { return s_cfg.security; }
++
++static void save(uint8_t reboot)
++{
++  s_cfg.crc = cfg_crc(&s_cfg);
++  memcpy(&s_sv_img, &s_cfg, sizeof(s_sv_img));
++  s_sv_reboot |= reboot;
++  s_sv_word = 0;
++  s_sv_t0 = HAL_GetTick();
++  s_sv = SV_ERASE;
++}
++
++ModCfg_Result_t ModuleCfg_SetName(const uint8_t *name, uint16_t len)
++{
++  if (s_sv != SV_IDLE) return MODCFG_BUSY;
++  while (len && name[len - 1] == ' ') len--;       /* trim trailing spaces */
++  if (len < 1 || len > MODCFG_NAME_MAX) return MODCFG_BAD_ARG;
++  for (uint16_t i = 0; i < len; i++) if (name[i] < 0x20 || name[i] > 0x7E) return MODCFG_BAD_ARG;
++  memset(s_cfg.name, 0, sizeof(s_cfg.name));
++  memcpy(s_cfg.name, name, len);
++  s_cfg.name_len = (uint8_t)len;
++  save(1);
++  return MODCFG_OK;
++}
++
++ModCfg_Result_t ModuleCfg_SetPin(const uint8_t *d, uint16_t len)
++{
++  if (s_sv != SV_IDLE) return MODCFG_BUSY;
++  if (len != 6) return MODCFG_BAD_ARG;
++  uint32_t v = 0;
++  for (int i = 0; i < 6; i++) { if (d[i] < '0' || d[i] > '9') return MODCFG_BAD_ARG; v = v * 10 + (d[i] - '0'); }
++  s_cfg.pin = v;
++  s_cfg.bonds_ok = 0;                              /* old bonds were made with the old PIN */
++  save(1);
++  return MODCFG_OK;
++}
++
++ModCfg_Result_t ModuleCfg_SetSecurity(uint8_t on)
++{
++  if (s_sv != SV_IDLE) return MODCFG_BUSY;
++  s_cfg.security = on ? 1 : 0;
++  s_cfg.bonds_ok = 0;
++  save(1);
++  return MODCFG_OK;
++}
++
++int ModuleCfg_Describe(char *out, int n)
++{
++  return snprintf(out, n, "CFG name=%s sec=%s pin=%s paired=%s",
++                  s_cfg.name, s_cfg.security ? "on" : "off",
++                  s_cfg.pin == MODCFG_DEFAULT_PIN ? "default" : "custom",
++                  s_authed ? "yes" : "no");
++}
++
++uint8_t ModuleCfg_BuildAdvData(uint8_t *o, const uint8_t *bd)
++{
++  uint8_t i = 0;
++  o[i++] = 2; o[i++] = AD_TYPE_FLAGS;
++  o[i++] = FLAG_BIT_LE_GENERAL_DISCOVERABLE_MODE | FLAG_BIT_BR_EDR_NOT_SUPPORTED;
++  o[i++] = (uint8_t)(s_cfg.name_len + 1); o[i++] = AD_TYPE_COMPLETE_LOCAL_NAME;
++  memcpy(&o[i], s_cfg.name, s_cfg.name_len); i += s_cfg.name_len;
++  /* Manufacturer data 0xFFFF + own MAC (iOS shows it; modules use it to spot
++   * each other now that the name is user-defined). 3+2+16+10 = 31 max. */
++  o[i++] = 9; o[i++] = 0xFF; o[i++] = 0xFF; o[i++] = 0xFF;
++  memcpy(&o[i], bd, 6); i += 6;
++  return i;
++}
++
++uint8_t ModuleCfg_AdvHasModuleMarker(const uint8_t *a, uint16_t len)
++{
++  for (uint16_t i = 0; (uint16_t)(i + 1u) < len; ) {
++    uint8_t l = a[i];
++    if (l == 0 || (uint16_t)(i + 1u + l) > len) break;
++    if (l == 9 && a[i + 1] == 0xFF && a[i + 2] == 0xFF && a[i + 3] == 0xFF) return 1;
++    i = (uint16_t)(i + l + 1u);
++  }
++  return 0;
++}
++
++void ModuleCfg_OnBleReady(void)
++{
++  Gap_profile_set_dev_name(0, s_cfg.name_len, (uint8_t *)s_cfg.name);
++  if (!s_cfg.bonds_ok) {
++    tBleStatus r = aci_gap_clear_security_db();
++    APP_DBG_MSG("Simian: bonds cleared (0x%02X)\n", r);
++    s_cfg.bonds_ok = 1;
++    save(0);
++  }
++}
++
++/* --------------------------------------------------------------- security */
++static uint16_t phone_handle(void)
++{
++  DualRole_Context_t *c = DualRole_GetContext();
++  return (c && c->phone_connected) ? c->phone_conn_handle : 0xFFFF;
++}
++
++void ModuleSec_OnPhoneConnected(uint16_t conn)
++{
++  s_phone = conn; s_phone_t0 = HAL_GetTick();
++  s_authed = 0; s_sec_requested = 0; s_kick = 0;
++}
++
++void ModuleSec_OnDisconnected(uint16_t conn)
++{
++  if (conn == s_phone) { s_phone = 0xFFFF; s_authed = 0; s_kick = 0; }
++}
++
++void ModuleSec_OnEncryptionChange(uint16_t conn, uint8_t status, uint8_t enabled)
++{
++  if (conn != s_phone && phone_handle() == conn) ModuleSec_OnPhoneConnected(conn);   /* bonded phone re-encrypts fast */
++  if (conn != s_phone) return;
++  if (status == 0 && enabled) {
++    uint8_t mode = 0, level = 0;
++    if (aci_gap_get_security_level(conn, &mode, &level) == BLE_STATUS_SUCCESS && level >= 3) s_authed = 1;
++    else if (s_cfg.security) s_kick = 1;           /* encrypted but not with the PIN */
++  }
++}
++
++void ModuleSec_OnPairingComplete(uint16_t conn, uint8_t status)
++{
++  if (conn == s_phone && status != 0 && s_cfg.security) s_kick = 1;
++}
++
++uint8_t ModuleSec_PhoneAuthed(void) { return s_authed; }
++
++uint8_t ModuleSec_Allowed(uint16_t conn)
++{
++  if (!s_cfg.security) return 1;
++  DualRole_Context_t *c = DualRole_GetContext();
++  if (c && c->peer_connected && conn == c->peer_conn_handle) return 1;   /* far module relay */
++  return (conn == s_phone && s_authed) ? 1 : 0;
++}
++
++/* -------------------------------------------------------------- main loop */
++void ModuleCfg_Process(void)
++{
++  uint32_t now = HAL_GetTick();
++
++  /* track the phone handle (the dual-role manager may reclassify a link) */
++  uint16_t ph = phone_handle();
++  if (ph != s_phone) { if (ph != 0xFFFF) ModuleSec_OnPhoneConnected(ph); else s_phone = 0xFFFF; }
++
++  if (s_cfg.security && s_phone != 0xFFFF && !s_authed) {
++    if (!s_sec_requested && now - s_phone_t0 > SEC_REQ_DELAY) {
++      s_sec_requested = 1;
++      aci_gap_set_security(s_phone, GAP_SECURITY_LEVEL_3, 0);   /* sends Security Request */
++    }
++    if (s_kick || now - s_phone_t0 > SEC_PAIR_TIMEOUT) {
++      APP_DBG_MSG("Simian: phone 0x%04X not paired with PIN, disconnecting\n", s_phone);
++      aci_gap_terminate(s_phone, 0x05);            /* authentication failure */
++      s_phone_t0 = now; s_kick = 0;                /* don't spam terminate */
++    }
++  }
++
++  switch (s_sv) {
++    case SV_IDLE: break;
++    case SV_ERASE: {
++      uint32_t page = ((uint32_t)_simian_cfg_start - (uint32_t)_simian_flash_base) / FLASH_PAGE_SIZE;
++      if (FD_EraseSectors(page) == FD_FLASHOP_SUCCESS) s_sv = SV_WRITE;
++      break;
++    }
++    case SV_WRITE: {
++      uint32_t *src = (uint32_t *)&s_sv_img;
++      while (s_sv_word < sizeof(ModCfg_t) / 4) {
++        if (FD_WriteData32((uint32_t)&_simian_cfg_start[s_sv_word], &src[s_sv_word]) != FD_FLASHOP_SUCCESS) break;
++        s_sv_word++;
++      }
++      if (s_sv_word >= sizeof(ModCfg_t) / 4) {
++        APP_DBG_MSG("Simian: config saved\n");
++        s_sv_t0 = now;
++        s_sv = s_sv_reboot ? SV_REBOOT : SV_IDLE;
++        s_sv_reboot = 0;
++      }
++      break;
++    }
++    case SV_REBOOT:
++      if (now - s_sv_t0 > 800) NVIC_SystemReset();  /* lets the reply reach the phone */
++      break;
++  }
++  if ((s_sv == SV_ERASE || s_sv == SV_WRITE) && now - s_sv_t0 > SAVE_GIVE_UP_MS) {
++    APP_DBG_MSG("Simian: config save timed out (radio never idle)\n");
++    s_sv = SV_IDLE; s_sv_reboot = 0;
++  }
++}
+diff --git a/STM32_BLE/App/module_config.h b/STM32_BLE/App/module_config.h
+new file mode 100644
+index 0000000..0581a78
+--- /dev/null
++++ b/STM32_BLE/App/module_config.h
+@@ -0,0 +1,73 @@
++/**
++  ******************************************************************************
++  * @file    module_config.h
++  * @brief   Simian MultiNav+: per-module settings kept in flash (module name,
++  *          BLE pairing PIN, security on/off) and the phone-link security gate.
++  *
++  *  Name   1-16 printable ASCII chars. Advertised as the BLE name and used as
++  *         the GAP device name. Default "RFOXiA BLE" (what the official app
++  *         and older firmware expect).
++  *  PIN    6 digits, default 696969. With security on, a phone must pair
++  *         using this PIN (LE Secure Connections, passkey entry, MITM) before
++  *         any write from it is accepted, and is disconnected if it has not
++  *         paired within 30 s. Changing the PIN or turning security on/off
++  *         wipes all bonds, so every phone has to pair again.
++  *
++  *  Name/PIN/security changes are saved to flash, then the module reboots
++  *  (about 1 s) so advertising, GAP name and pairing all pick them up.
++  *
++  *  Config commands, phone side: write to the BConnection B_STATE char
++  *    0xC1 <name bytes>        set name
++  *    0xC2 <6 ASCII digits>    set PIN
++  *    0xC3 '0' | '1'           security off / on
++  *    0xC4                     query; reply on B_STATE is ASCII "CFG ..."
++  *  Serial bridge: /name X, /pin NNNNNN, /security on|off, /info
++  *  The PIN itself is never sent back over the air.
++  ******************************************************************************
++  */
++#ifndef MODULE_CONFIG_H
++#define MODULE_CONFIG_H
++
++#include <stdint.h>
++
++#define MODCFG_NAME_MAX       16
++#define MODCFG_DEFAULT_NAME   "RFOXiA BLE"
++#define MODCFG_DEFAULT_PIN    696969UL
++
++#define MODCFG_CMD_SET_NAME   0xC1
++#define MODCFG_CMD_SET_PIN    0xC2
++#define MODCFG_CMD_SECURITY   0xC3
++#define MODCFG_CMD_INFO       0xC4
++
++typedef enum { MODCFG_OK = 0, MODCFG_BAD_ARG, MODCFG_BUSY } ModCfg_Result_t;
++
++void        ModuleCfg_Init(void);                 /* load from flash; call before BLE init */
++const char *ModuleCfg_Name(void);
++uint8_t     ModuleCfg_NameLen(void);
++uint32_t    ModuleCfg_Pin(void);
++uint8_t     ModuleCfg_SecurityOn(void);
++
++ModCfg_Result_t ModuleCfg_SetName(const uint8_t *name, uint16_t len);
++ModCfg_Result_t ModuleCfg_SetPin(const uint8_t *digits, uint16_t len);
++ModCfg_Result_t ModuleCfg_SetSecurity(uint8_t on);
++int         ModuleCfg_Describe(char *out, int out_len);   /* "CFG name=... sec=on ..." */
++
++/* Builds the legacy advertising payload: flags, name, RFOXiA MAC marker. */
++uint8_t     ModuleCfg_BuildAdvData(uint8_t *out, const uint8_t *bd_addr);
++/* True if an advertising payload carries the RFOXiA module marker. */
++uint8_t     ModuleCfg_AdvHasModuleMarker(const uint8_t *adv, uint16_t len);
++
++/* Called once after aci_gap_set_security_requirements(). */
++void        ModuleCfg_OnBleReady(void);
++/* Main loop: deferred flash writes, reboot, security timeout. */
++void        ModuleCfg_Process(void);
++
++/* Security gate */
++void        ModuleSec_OnPhoneConnected(uint16_t conn);
++void        ModuleSec_OnDisconnected(uint16_t conn);
++void        ModuleSec_OnEncryptionChange(uint16_t conn, uint8_t status, uint8_t enabled);
++void        ModuleSec_OnPairingComplete(uint16_t conn, uint8_t status);
++uint8_t     ModuleSec_Allowed(uint16_t conn);      /* may this connection write to us? */
++uint8_t     ModuleSec_PhoneAuthed(void);
++
++#endif /* MODULE_CONFIG_H */
+diff --git a/STM32_BLE/App/motor_server_app.c b/STM32_BLE/App/motor_server_app.c
+index edc114d..5884dfe 100644
+--- a/STM32_BLE/App/motor_server_app.c
++++ b/STM32_BLE/App/motor_server_app.c
+@@ -27,6 +27,7 @@
+ #include "motor_server.h"
+ #include "sensor_server_app.h"  /* For SENSOR_SERVER_APP_Handle_ViewChange() */
+ #include "stm32_seq.h"
++#include "module_config.h"
+ 
+ /* Private includes ----------------------------------------------------------*/
+ /* USER CODE BEGIN Includes */
+@@ -106,6 +107,7 @@ void MOTOR_SERVER_Notification(MOTOR_SERVER_NotificationEvt_t *p_Notification)
+ 
+     case MOTOR_SERVER_MCMD_CHAR_WRITE_NO_RESP_EVT:
+       /* USER CODE BEGIN Service2Char1_WRITE_NO_RESP_EVT */
++      if (!ModuleSec_Allowed(p_Notification->ConnectionHandle)) break;   /* Simian */
+     	// Check if this is a view command (first byte = 'v' = 0x76)
+     	if (p_Notification->DataTransfered.Length >= 2 && 
+     	    p_Notification->DataTransfered.p_Payload[0] == 'v')
+diff --git a/STM32_BLE/App/uart_chat_bridge.c b/STM32_BLE/App/uart_chat_bridge.c
+index d9531cf..5eac00c 100644
+--- a/STM32_BLE/App/uart_chat_bridge.c
++++ b/STM32_BLE/App/uart_chat_bridge.c
+@@ -10,6 +10,7 @@
+   *                         <=50-byte UTF-8-safe chunks (one chat message each)
+   *     //text              sends "/text" literally
+   *     /help /status /scan /list /link N /drop /debug on|off
++  *     /info /name X /pin NNNNNN /security on|off   (Simian: saved, then reboot)
+   *
+   *  module -> PC (one line each, CRLF):
+   *     RX> text            chat from the far module
+@@ -33,6 +34,7 @@
+ #include "chat_server.h"
+ #include "dual_role_manager.h"
+ #include "uart_chat_bridge.h"
++#include "module_config.h"
+ #include <string.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -340,9 +342,22 @@ static void handle_cmd(char *l)
+     if (!strcmp(arg, "on")) { s_debug = 1; } else if (!strcmp(arg, "off")) { s_debug = 0; }
+     out_fmt("# debug %s", s_debug ? "on" : "off");
+   }
++  else if (!strcmp(l, "/info"))                       { char b[80]; ModuleCfg_Describe(b, sizeof b); out_fmt("%s", b); }
++  else if (!strcmp(l, "/name") || !strcmp(l, "/pin") || !strcmp(l, "/security"))
++  {
++    ModCfg_Result_t r;
++    if (l[1] == 'n')      r = ModuleCfg_SetName((const uint8_t *)arg, (uint16_t)strlen(arg));
++    else if (l[1] == 'p') r = ModuleCfg_SetPin((const uint8_t *)arg, (uint16_t)strlen(arg));
++    else if (!strcmp(arg, "on") || !strcmp(arg, "off")) r = ModuleCfg_SetSecurity(arg[1] == 'n');
++    else r = MODCFG_BAD_ARG;
++    if (r == MODCFG_OK)        out_fmt("CFG OK saved, rebooting");
++    else if (r == MODCFG_BUSY) out_fmt("ERR busy saving");
++    else out_fmt("ERR bad value (name 1-16 chars, pin 6 digits, security on|off)");
++  }
+   else if (!strcmp(l, "/help") || !strcmp(l, "/?"))
+   {
+     out_fmt("# /status  /scan  /list  /link N  /drop  /debug on|off  (//text sends /text)");
++    out_fmt("# /info  /name X  /pin NNNNNN  /security on|off");
+   }
+   else { out_fmt("ERR unknown command %s (try /help)", l); }
+ }
+diff --git a/STM32_BLE/App/voice_server.c b/STM32_BLE/App/voice_server.c
+new file mode 100644
+index 0000000..81dfbdf
+--- /dev/null
++++ b/STM32_BLE/App/voice_server.c
+@@ -0,0 +1,133 @@
++/**
++  ******************************************************************************
++  * @file    voice_server.c
++  * @brief   Voice relay service (Simian MultiNav+). See voice_server.h.
++  *
++  * Same relay rules as the chat service (chat_server_app.c), but:
++  *   - packets up to 244 bytes instead of 50, so one Opus frame never needs
++  *     splitting and there are fewer radio packets per second;
++  *   - no APP_DBG_MSG on the relay path: debug printing blocks for every
++  *     relayed packet and would add delay at 15+ packets per second;
++  *   - registered after every other service, so no existing attribute handle
++  *     moves (gatt_client_app.c hard-codes the peer's sensor handles).
++  * Both modules must run this firmware: the far module's handle is assumed to
++  * equal ours, as the chat relay already does.
++  ******************************************************************************
++  */
++#include "app_common.h"
++#include "ble.h"
++#include "ble_evt.h"
++#include "voice_server.h"
++#include "dual_role_manager.h"
++#include "module_config.h"
++
++#define CHAR_VALUE_OFFSET   1
++#define CHAR_CCCD_OFFSET    2
++
++#define VOICE_SERVICE_UUID  0xfb,0x34,0x9b,0x5f,0x80,0x00,0x00,0x80,0x00,0x10,0x00,0x00,0xd0,0xab,0x00,0x00
++#define VOICE_WRITE_UUID    0xfb,0x34,0x9b,0x5f,0x80,0x00,0x00,0x80,0x00,0x10,0x00,0x00,0xd1,0xab,0x00,0x00
++#define VOICE_NOTIFY_UUID   0xfb,0x34,0x9b,0x5f,0x80,0x00,0x00,0x80,0x00,0x10,0x00,0x00,0xd2,0xab,0x00,0x00
++
++BLE_GATT_SRV_CCCD_DECLARE(voice_notify, CFG_BLE_NUM_RADIO_TASKS, BLE_GATT_SRV_CCCD_PERM_DEFAULT,
++                          BLE_GATT_SRV_OP_MODIFIED_EVT_ENABLE_FLAG);
++
++static uint8_t voice_write_buf[VOICE_MAX_PACKET];
++static uint8_t voice_notify_buf[VOICE_MAX_PACKET];
++
++static ble_gatt_val_buffer_def_t voice_write_buf_def = {
++  .op_flags = BLE_GATT_SRV_OP_MODIFIED_EVT_ENABLE_FLAG | BLE_GATT_SRV_OP_VALUE_VAR_LENGTH_FLAG,
++  .val_len = VOICE_MAX_PACKET,
++  .buffer_len = sizeof(voice_write_buf),
++  .buffer_p = voice_write_buf
++};
++static ble_gatt_val_buffer_def_t voice_notify_buf_def = {
++  .op_flags = BLE_GATT_SRV_OP_MODIFIED_EVT_ENABLE_FLAG | BLE_GATT_SRV_OP_VALUE_VAR_LENGTH_FLAG,
++  .val_len = VOICE_MAX_PACKET,
++  .buffer_len = sizeof(voice_notify_buf),
++  .buffer_p = voice_notify_buf
++};
++
++static const ble_gatt_chr_def_t voice_chars[] = {
++  {
++    .properties = BLE_GATT_SRV_CHAR_PROP_WRITE_NO_RESP,
++    .permissions = BLE_GATT_SRV_PERM_NONE,
++    .min_key_size = 0x10,
++    .uuid = BLE_UUID_INIT_128(VOICE_WRITE_UUID),
++    .val_buffer_p = &voice_write_buf_def
++  },
++  {
++    .properties = BLE_GATT_SRV_CHAR_PROP_NOTIFY,
++    .permissions = BLE_GATT_SRV_PERM_NONE,
++    .min_key_size = 0x10,
++    .uuid = BLE_UUID_INIT_128(VOICE_NOTIFY_UUID),
++    .descrs = { .descrs_p = &BLE_GATT_SRV_CCCD_DEF_NAME(voice_notify), .descr_count = 1U },
++    .val_buffer_p = &voice_notify_buf_def
++  },
++};
++
++static const ble_gatt_srv_def_t voice_service = {
++  .type = BLE_GATT_SRV_PRIMARY_SRV_TYPE,
++  .uuid = BLE_UUID_INIT_128(VOICE_SERVICE_UUID),
++  .chrs = { .chrs_p = (ble_gatt_chr_def_t *)voice_chars, .chr_count = 2U },
++};
++
++static uint16_t s_write_decl, s_notify_decl;
++static uint8_t  s_notify_on;
++static VOICE_SERVER_Stats_t s_stats;
++
++static void voice_relay(uint16_t from, const uint8_t *data, uint16_t len)
++{
++  DualRole_Context_t *ctx = DualRole_GetContext();
++  if (ctx == NULL || len == 0 || len > VOICE_MAX_PACKET) { s_stats.dropped++; return; }
++
++  if (!ModuleSec_Allowed(from)) { s_stats.dropped++; return; }   /* phone must pair with PIN */
++
++  if (from == ctx->phone_conn_handle) {
++    s_stats.from_phone++;
++    if (!ctx->peer_connected) { s_stats.dropped++; return; }
++    if (aci_gatt_clt_write_without_resp(ctx->peer_conn_handle, BLE_GATT_UNENHANCED_ATT_L2CAP_CID,
++                                        s_write_decl + CHAR_VALUE_OFFSET, len, (uint8_t *)data) == BLE_STATUS_SUCCESS)
++      s_stats.to_peer++;
++    else
++      s_stats.dropped++;   /* TX queue full: drop, voice must not build up delay */
++  }
++  else if (from == ctx->peer_conn_handle) {
++    s_stats.from_peer++;
++    if (!ctx->phone_connected || !s_notify_on) { s_stats.dropped++; return; }
++    if (aci_gatt_srv_notify(ctx->phone_conn_handle, BLE_GATT_UNENHANCED_ATT_L2CAP_CID,
++                            s_notify_decl + CHAR_VALUE_OFFSET, GATT_NOTIFICATION, len, (uint8_t *)data) == BLE_STATUS_SUCCESS)
++      s_stats.to_phone++;
++    else
++      s_stats.dropped++;
++  }
++  else s_stats.dropped++;
++}
++
++static BLEEVT_EvtAckStatus_t VOICE_SERVER_EventHandler(aci_blecore_event *p_evt)
++{
++  if (p_evt->ecode != ACI_GATT_SRV_ATTRIBUTE_MODIFIED_VSEVT_CODE) return BLEEVT_NoAck;
++  aci_gatt_srv_attribute_modified_event_rp0 *m = (aci_gatt_srv_attribute_modified_event_rp0 *)p_evt->data;
++
++  if (m->Attr_Handle == s_notify_decl + CHAR_CCCD_OFFSET) {
++    s_notify_on = (m->Attr_Data_Length > 0) && (m->Attr_Data[0] & BLE_GATT_SRV_CCCD_NOTIFICATION);
++    return BLEEVT_Ack;
++  }
++  if (m->Attr_Handle == s_write_decl + CHAR_VALUE_OFFSET) {
++    voice_relay(m->Connection_Handle, m->Attr_Data, m->Attr_Data_Length);
++    return BLEEVT_Ack;
++  }
++  return BLEEVT_NoAck;
++}
++
++void VOICE_SERVER_Init(void)
++{
++  BLEEVT_RegisterGattEvtHandler(VOICE_SERVER_EventHandler);
++  tBleStatus ret = aci_gatt_srv_add_service((ble_gatt_srv_def_t *)&voice_service);
++  s_write_decl  = aci_gatt_srv_get_char_decl_handle((ble_gatt_chr_def_t *)&voice_chars[0]);
++  s_notify_decl = aci_gatt_srv_get_char_decl_handle((ble_gatt_chr_def_t *)&voice_chars[1]);
++  APP_DBG_MSG("  Voice service: write VALUE=0x%04X, notify VALUE=0x%04X (add_service ret=0x%02X)\n",
++              s_write_decl + CHAR_VALUE_OFFSET, s_notify_decl + CHAR_VALUE_OFFSET, ret);
++}
++
++uint16_t VOICE_SERVER_GetWriteCharValueHandle(void) { return s_write_decl + CHAR_VALUE_OFFSET; }
++const VOICE_SERVER_Stats_t *VOICE_SERVER_GetStats(void) { return &s_stats; }
+diff --git a/STM32_BLE/App/voice_server.h b/STM32_BLE/App/voice_server.h
+new file mode 100644
+index 0000000..617fe41
+--- /dev/null
++++ b/STM32_BLE/App/voice_server.h
+@@ -0,0 +1,36 @@
++/**
++  ******************************************************************************
++  * @file    voice_server.h
++  * @brief   Voice relay service (Simian MultiNav+): carries compressed voice
++  *          frames phone -> module -> far module -> far phone, up to 244 bytes
++  *          per packet, with no logging on the hot path.
++  *
++  *   Service 0000ABD0-0000-1000-8000-00805F9B34FB
++  *     ABD1  Write Without Response  phone sends voice frames here
++  *     ABD2  Notify                  module delivers far voice frames here
++  *
++  *   The payload is opaque to the firmware. The Simian MultiNav+ page sends
++  *   [0xF5][seq][frag][Opus bytes...] and [0xF6][seq] for end of transmission.
++  ******************************************************************************
++  */
++#ifndef VOICE_SERVER_H
++#define VOICE_SERVER_H
++
++#include <stdint.h>
++#include "ble_status.h"
++
++#define VOICE_MAX_PACKET   244   /* CFG_BLE_ATT_MTU_MAX (247) - 3 */
++
++typedef struct {
++  uint32_t from_phone;      /* packets the local phone wrote */
++  uint32_t to_peer;         /* forwarded to the far module */
++  uint32_t from_peer;       /* packets the far module wrote */
++  uint32_t to_phone;        /* delivered to the local phone */
++  uint32_t dropped;         /* no link, notifications off, or stack busy */
++} VOICE_SERVER_Stats_t;
++
++void VOICE_SERVER_Init(void);
++uint16_t VOICE_SERVER_GetWriteCharValueHandle(void);
++const VOICE_SERVER_Stats_t *VOICE_SERVER_GetStats(void);
++
++#endif /* VOICE_SERVER_H */
+-- 
+2.56.1.windows.2
+
+From b61f8475d32dbc1c7bcb1c7d79afc263e2b4e962 Mon Sep 17 00:00:00 2001
+From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 02:11:19 -0500
+Subject: [PATCH 2/5] Simian: pairing debug record (g_simian_dbg)
+
+---
+ STM32_BLE/App/module_config.c | 17 +++++++++++++++--
+ 1 file changed, 15 insertions(+), 2 deletions(-)
+
+diff --git a/STM32_BLE/App/module_config.c b/STM32_BLE/App/module_config.c
+index 876abfb..e7004aa 100644
+--- a/STM32_BLE/App/module_config.c
++++ b/STM32_BLE/App/module_config.c
+@@ -184,6 +184,13 @@ static uint16_t phone_handle(void)
+   return (c && c->phone_connected) ? c->phone_conn_handle : 0xFFFF;
+ }
+ 
++/* Debug record, read over SWD (symbol g_simian_dbg). */
++volatile struct {
++  uint8_t  enc_cnt, enc_status, enc_enabled, lvl_ret, mode, level;
++  uint8_t  pair_cnt, pair_status, secreq_ret, secreq_cnt;
++  uint16_t enc_conn, phone_at_enc;
++} g_simian_dbg;
++
+ void ModuleSec_OnPhoneConnected(uint16_t conn)
+ {
+   s_phone = conn; s_phone_t0 = HAL_GetTick();
+@@ -197,17 +204,22 @@ void ModuleSec_OnDisconnected(uint16_t conn)
+ 
+ void ModuleSec_OnEncryptionChange(uint16_t conn, uint8_t status, uint8_t enabled)
+ {
++  g_simian_dbg.enc_cnt++; g_simian_dbg.enc_status = status; g_simian_dbg.enc_enabled = enabled;
++  g_simian_dbg.enc_conn = conn; g_simian_dbg.phone_at_enc = s_phone;
+   if (conn != s_phone && phone_handle() == conn) ModuleSec_OnPhoneConnected(conn);   /* bonded phone re-encrypts fast */
+   if (conn != s_phone) return;
+   if (status == 0 && enabled) {
+     uint8_t mode = 0, level = 0;
+-    if (aci_gap_get_security_level(conn, &mode, &level) == BLE_STATUS_SUCCESS && level >= 3) s_authed = 1;
++    tBleStatus lr = aci_gap_get_security_level(conn, &mode, &level);
++    g_simian_dbg.lvl_ret = lr; g_simian_dbg.mode = mode; g_simian_dbg.level = level;
++    if (lr == BLE_STATUS_SUCCESS && level >= 3) s_authed = 1;
+     else if (s_cfg.security) s_kick = 1;           /* encrypted but not with the PIN */
+   }
+ }
+ 
+ void ModuleSec_OnPairingComplete(uint16_t conn, uint8_t status)
+ {
++  g_simian_dbg.pair_cnt++; g_simian_dbg.pair_status = status;
+   if (conn == s_phone && status != 0 && s_cfg.security) s_kick = 1;
+ }
+ 
+@@ -233,7 +245,8 @@ void ModuleCfg_Process(void)
+   if (s_cfg.security && s_phone != 0xFFFF && !s_authed) {
+     if (!s_sec_requested && now - s_phone_t0 > SEC_REQ_DELAY) {
+       s_sec_requested = 1;
+-      aci_gap_set_security(s_phone, GAP_SECURITY_LEVEL_3, 0);   /* sends Security Request */
++      g_simian_dbg.secreq_ret = aci_gap_set_security(s_phone, GAP_SECURITY_LEVEL_3, 0);   /* sends Security Request */
++      g_simian_dbg.secreq_cnt++;
+     }
+     if (s_kick || now - s_phone_t0 > SEC_PAIR_TIMEOUT) {
+       APP_DBG_MSG("Simian: phone 0x%04X not paired with PIN, disconnecting\n", s_phone);
+-- 
+2.56.1.windows.2
+
+From 610dbf99aa49d501e29f7ba9750cab076c4878be Mon Sep 17 00:00:00 2001
+From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 02:13:40 -0500
+Subject: [PATCH 3/5] Simian: check security level after encryption from the
+ main loop (stack updates it late)
+
+---
+ STM32_BLE/App/module_config.c | 23 +++++++++++++++--------
+ 1 file changed, 15 insertions(+), 8 deletions(-)
+
+diff --git a/STM32_BLE/App/module_config.c b/STM32_BLE/App/module_config.c
+index e7004aa..a261c41 100644
+--- a/STM32_BLE/App/module_config.c
++++ b/STM32_BLE/App/module_config.c
+@@ -52,6 +52,8 @@ static ModCfg_t s_sv_img;
+ static uint16_t s_phone = 0xFFFF;
+ static uint32_t s_phone_t0;
+ static uint8_t  s_authed, s_sec_requested, s_kick;
++static uint8_t  s_enc_check;          /* tries left to read the security level after encryption */
++static uint32_t s_enc_t;
+ 
+ static uint32_t cfg_crc(const ModCfg_t *c)
+ {
+@@ -194,7 +196,7 @@ volatile struct {
+ void ModuleSec_OnPhoneConnected(uint16_t conn)
+ {
+   s_phone = conn; s_phone_t0 = HAL_GetTick();
+-  s_authed = 0; s_sec_requested = 0; s_kick = 0;
++  s_authed = 0; s_sec_requested = 0; s_kick = 0; s_enc_check = 0;
+ }
+ 
+ void ModuleSec_OnDisconnected(uint16_t conn)
+@@ -208,13 +210,9 @@ void ModuleSec_OnEncryptionChange(uint16_t conn, uint8_t status, uint8_t enabled
+   g_simian_dbg.enc_conn = conn; g_simian_dbg.phone_at_enc = s_phone;
+   if (conn != s_phone && phone_handle() == conn) ModuleSec_OnPhoneConnected(conn);   /* bonded phone re-encrypts fast */
+   if (conn != s_phone) return;
+-  if (status == 0 && enabled) {
+-    uint8_t mode = 0, level = 0;
+-    tBleStatus lr = aci_gap_get_security_level(conn, &mode, &level);
+-    g_simian_dbg.lvl_ret = lr; g_simian_dbg.mode = mode; g_simian_dbg.level = level;
+-    if (lr == BLE_STATUS_SUCCESS && level >= 3) s_authed = 1;
+-    else if (s_cfg.security) s_kick = 1;           /* encrypted but not with the PIN */
+-  }
++  /* The stack updates the link's security level only after this event, so
++   * the level is checked from the main loop (ModuleCfg_Process). */
++  if (status == 0 && enabled) { s_enc_check = 10; s_enc_t = HAL_GetTick(); }
+ }
+ 
+ void ModuleSec_OnPairingComplete(uint16_t conn, uint8_t status)
+@@ -242,6 +240,15 @@ void ModuleCfg_Process(void)
+   uint16_t ph = phone_handle();
+   if (ph != s_phone) { if (ph != 0xFFFF) ModuleSec_OnPhoneConnected(ph); else s_phone = 0xFFFF; }
+ 
++  if (s_enc_check && s_phone != 0xFFFF && now - s_enc_t >= 200) {
++    uint8_t mode = 0, level = 0;
++    tBleStatus lr = aci_gap_get_security_level(s_phone, &mode, &level);
++    g_simian_dbg.lvl_ret = lr; g_simian_dbg.mode = mode; g_simian_dbg.level = level;
++    s_enc_t = now;
++    if (lr == BLE_STATUS_SUCCESS && level >= 3) { s_authed = 1; s_enc_check = 0; }
++    else if (--s_enc_check == 0 && s_cfg.security) s_kick = 1;   /* encrypted, but not with the PIN */
++  }
++
+   if (s_cfg.security && s_phone != 0xFFFF && !s_authed) {
+     if (!s_sec_requested && now - s_phone_t0 > SEC_REQ_DELAY) {
+       s_sec_requested = 1;
+-- 
+2.56.1.windows.2
+
+From 186bd08274d3f313913d7d767c0abbe3c8a4077b Mon Sep 17 00:00:00 2001
+From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 02:18:16 -0500
+Subject: [PATCH 4/5] Simian: app-level unlock (0xC5 + code) instead of OS
+ pairing
+
+Web Bluetooth on Windows never answers the Security Request, so links were dropped after 30 s. The page now sends the code after connecting; a wrong code drops the link at once.
+
+---
+ STM32_BLE/App/bconnection_server_app.c |  9 ++++++---
+ STM32_BLE/App/module_config.c          | 26 ++++++++++++++++++++------
+ STM32_BLE/App/module_config.h          |  2 ++
+ 3 files changed, 28 insertions(+), 9 deletions(-)
+
+diff --git a/STM32_BLE/App/bconnection_server_app.c b/STM32_BLE/App/bconnection_server_app.c
+index a5ee744..2e4f71d 100644
+--- a/STM32_BLE/App/bconnection_server_app.c
++++ b/STM32_BLE/App/bconnection_server_app.c
+@@ -149,9 +149,10 @@ void BCONNECTION_SERVER_Notification(BCONNECTION_SERVER_NotificationEvt_t *p_Not
+ 		
+ 		//index to select
+     	//read char send
+-    	if (!ModuleSec_Allowed(p_Notification->ConnectionHandle)) break;   /* Simian */
+     	uint8_t cmd=p_Notification->DataTransfered.p_Payload[0];
+-    	if (cmd >= MODCFG_CMD_SET_NAME && cmd <= MODCFG_CMD_INFO) {   /* Simian config */
++    	/* Simian: unlock is the one command allowed before the link is unlocked */
++    	if (cmd != MODCFG_CMD_UNLOCK && !ModuleSec_Allowed(p_Notification->ConnectionHandle)) break;
++    	if (cmd >= MODCFG_CMD_SET_NAME && cmd <= MODCFG_CMD_UNLOCK) {   /* Simian config */
+     		BCONNECTION_SERVER_APP_ConfigCmd(p_Notification->DataTransfered.p_Payload,
+     		                                 p_Notification->DataTransfered.Length,
+     		                                 p_Notification->ConnectionHandle);
+@@ -815,7 +816,9 @@ static void BCONNECTION_SERVER_APP_ConfigCmd(const uint8_t *p, uint16_t len, uin
+     default: break;
+   }
+   int n;
+-  if (r == MODCFG_BAD_ARG)   n = snprintf(out, sizeof out, "CFG ERR bad value");
++  if (p[0] == MODCFG_CMD_UNLOCK)
++    n = snprintf(out, sizeof out, ModuleSec_Unlock(conn, p + 1, len - 1) ? "CFG unlock=ok" : "CFG unlock=bad");
++  else if (r == MODCFG_BAD_ARG)   n = snprintf(out, sizeof out, "CFG ERR bad value");
+   else if (r == MODCFG_BUSY) n = snprintf(out, sizeof out, "CFG ERR busy saving");
+   else if (p[0] == MODCFG_CMD_INFO) n = ModuleCfg_Describe(out, sizeof out);
+   else                       n = snprintf(out, sizeof out, "CFG OK saved, rebooting");
+diff --git a/STM32_BLE/App/module_config.c b/STM32_BLE/App/module_config.c
+index a261c41..79c4092 100644
+--- a/STM32_BLE/App/module_config.c
++++ b/STM32_BLE/App/module_config.c
+@@ -223,6 +223,25 @@ void ModuleSec_OnPairingComplete(uint16_t conn, uint8_t status)
+ 
+ uint8_t ModuleSec_PhoneAuthed(void) { return s_authed; }
+ 
++/* App-level unlock: the page sends the 6-digit code after connecting.
++ * Web Bluetooth on Windows never answers a Security Request, so OS pairing
++ * can't be relied on. A wrong code drops the link at once. */
++uint8_t ModuleSec_Unlock(uint16_t conn, const uint8_t *digits, uint16_t len)
++{
++  uint32_t v = 0;
++  if (len != 6) goto bad;
++  for (uint16_t i = 0; i < 6; i++) {
++    if (digits[i] < '0' || digits[i] > '9') goto bad;
++    v = v * 10 + (digits[i] - '0');
++  }
++  if (v != s_cfg.pin) goto bad;
++  if (conn == s_phone) s_authed = 1;
++  return 1;
++bad:
++  if (conn == s_phone) s_kick = 1;
++  return 0;
++}
++
+ uint8_t ModuleSec_Allowed(uint16_t conn)
+ {
+   if (!s_cfg.security) return 1;
+@@ -250,13 +269,8 @@ void ModuleCfg_Process(void)
+   }
+ 
+   if (s_cfg.security && s_phone != 0xFFFF && !s_authed) {
+-    if (!s_sec_requested && now - s_phone_t0 > SEC_REQ_DELAY) {
+-      s_sec_requested = 1;
+-      g_simian_dbg.secreq_ret = aci_gap_set_security(s_phone, GAP_SECURITY_LEVEL_3, 0);   /* sends Security Request */
+-      g_simian_dbg.secreq_cnt++;
+-    }
+     if (s_kick || now - s_phone_t0 > SEC_PAIR_TIMEOUT) {
+-      APP_DBG_MSG("Simian: phone 0x%04X not paired with PIN, disconnecting\n", s_phone);
++      APP_DBG_MSG("Simian: phone 0x%04X did not unlock with the code, disconnecting\n", s_phone);
+       aci_gap_terminate(s_phone, 0x05);            /* authentication failure */
+       s_phone_t0 = now; s_kick = 0;                /* don't spam terminate */
+     }
+diff --git a/STM32_BLE/App/module_config.h b/STM32_BLE/App/module_config.h
+index 0581a78..064f624 100644
+--- a/STM32_BLE/App/module_config.h
++++ b/STM32_BLE/App/module_config.h
+@@ -38,6 +38,7 @@
+ #define MODCFG_CMD_SET_PIN    0xC2
+ #define MODCFG_CMD_SECURITY   0xC3
+ #define MODCFG_CMD_INFO       0xC4
++#define MODCFG_CMD_UNLOCK     0xC5   /* + 6 ASCII digits: unlock this link with the code */
+ 
+ typedef enum { MODCFG_OK = 0, MODCFG_BAD_ARG, MODCFG_BUSY } ModCfg_Result_t;
+ 
+@@ -69,5 +70,6 @@ void        ModuleSec_OnEncryptionChange(uint16_t conn, uint8_t status, uint8_t
+ void        ModuleSec_OnPairingComplete(uint16_t conn, uint8_t status);
+ uint8_t     ModuleSec_Allowed(uint16_t conn);      /* may this connection write to us? */
+ uint8_t     ModuleSec_PhoneAuthed(void);
++uint8_t     ModuleSec_Unlock(uint16_t conn, const uint8_t *digits, uint16_t len);  /* 1 = ok */
+ 
+ #endif /* MODULE_CONFIG_H */
+-- 
+2.56.1.windows.2
+
+From b4fa7a6ecd183f9414c58864dad9d527a20e132e Mon Sep 17 00:00:00 2001
+From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 02:32:31 -0500
+Subject: [PATCH 5/5] License Simian additions under PolyForm Noncommercial
+ 1.0.0
+
+Upstream RFOXiA code stays Apache 2.0.
+
+---
+ LICENSE-SIMIAN.md                | 75 ++++++++++++++++++++++++++++++++
+ NOTICE-SIMIAN.md                 | 27 ++++++++++++
+ STM32_BLE/App/module_config.c    |  3 ++
+ STM32_BLE/App/module_config.h    |  3 ++
+ STM32_BLE/App/uart_chat_bridge.c |  3 ++
+ STM32_BLE/App/uart_chat_bridge.h |  3 ++
+ STM32_BLE/App/voice_server.c     |  3 ++
+ STM32_BLE/App/voice_server.h     |  3 ++
+ 8 files changed, 120 insertions(+)
+ create mode 100644 LICENSE-SIMIAN.md
+ create mode 100644 NOTICE-SIMIAN.md
+
+diff --git a/LICENSE-SIMIAN.md b/LICENSE-SIMIAN.md
+new file mode 100644
+index 0000000..1512d8f
+--- /dev/null
++++ b/LICENSE-SIMIAN.md
+@@ -0,0 +1,75 @@
++# PolyForm Noncommercial License 1.0.0
++
++<https://polyformproject.org/licenses/noncommercial/1.0.0>
++
++## Acceptance
++
++In order to get any license under these terms, you must agree to them as both strict obligations and conditions to all your licenses.
++
++## Copyright License
++
++The licensor grants you a copyright license for the software to do everything you might do with the software that would otherwise infringe the licensor's copyright in it for any permitted purpose.  However, you may only distribute the software according to [Distribution License](#distribution-license) and make changes or new works based on the software according to [Changes and New Works License](#changes-and-new-works-license).
++
++## Distribution License
++
++The licensor grants you an additional copyright license to distribute copies of the software.  Your license to distribute covers distributing the software with changes and new works permitted by [Changes and New Works License](#changes-and-new-works-license).
++
++## Notices
++
++You must ensure that anyone who gets a copy of any part of the software from you also gets a copy of these terms or the URL for them above, as well as copies of any plain-text lines beginning with `Required Notice:` that the licensor provided with the software.  For example:
++
++> Required Notice: Copyright Yoyodyne, Inc. (http://example.com)
++
++## Changes and New Works License
++
++The licensor grants you an additional copyright license to make changes and new works based on the software for any permitted purpose.
++
++## Patent License
++
++The licensor grants you a patent license for the software that covers patent claims the licensor can license, or becomes able to license, that you would infringe by using the software.
++
++## Noncommercial Purposes
++
++Any noncommercial purpose is a permitted purpose.
++
++## Personal Uses
++
++Personal use for research, experiment, and testing for the benefit of public knowledge, personal study, private entertainment, hobby projects, amateur pursuits, or religious observance, without any anticipated commercial application, is use for a permitted purpose.
++
++## Noncommercial Organizations
++
++Use by any charitable organization, educational institution, public research organization, public safety or health organization, environmental protection organization, or government institution is use for a permitted purpose regardless of the source of funding or obligations resulting from the funding.
++
++## Fair Use
++
++You may have "fair use" rights for the software under the law. These terms do not limit them.
++
++## No Other Rights
++
++These terms do not allow you to sublicense or transfer any of your licenses to anyone else, or prevent the licensor from granting licenses to anyone else.  These terms do not imply any other licenses.
++
++## Patent Defense
++
++If you make any written claim that the software infringes or contributes to infringement of any patent, your patent license for the software granted under these terms ends immediately. If your company makes such a claim, your patent license ends immediately for work on behalf of your company.
++
++## Violations
++
++The first time you are notified in writing that you have violated any of these terms, or done anything with the software not covered by your licenses, your licenses can nonetheless continue if you come into full compliance with these terms, and take practical steps to correct past violations, within 32 days of receiving notice.  Otherwise, all your licenses end immediately.
++
++## No Liability
++
++***As far as the law allows, the software comes as is, without any warranty or condition, and the licensor will not be liable to you for any damages arising out of these terms or the use or nature of the software, under any kind of legal claim.***
++
++## Definitions
++
++The **licensor** is the individual or entity offering these terms, and the **software** is the software the licensor makes available under these terms.
++
++**You** refers to the individual or entity agreeing to these terms.
++
++**Your company** is any legal entity, sole proprietorship, or other kind of organization that you work for, plus all organizations that have control over, are under the control of, or are under common control with that organization.  **Control** means ownership of substantially all the assets of an entity, or the power to direct its management and policies by vote, contract, or otherwise.  Control can be direct or indirect.
++
++**Your licenses** are all the licenses granted to you for the software under these terms.
++
++**Use** means anything you do with the software requiring one of your licenses.
++
++Required Notice: Copyright (c) 2026 Rev. J. Money / JMSCNC (https://jmscnc.com)
+diff --git a/NOTICE-SIMIAN.md b/NOTICE-SIMIAN.md
+new file mode 100644
+index 0000000..248c97a
+--- /dev/null
++++ b/NOTICE-SIMIAN.md
+@@ -0,0 +1,27 @@
++# Notice
++
++Simian MultiNav+ by Rev. J. Money / JMSCNC.
++Copyright (c) 2026 Rev. J. Money / JMSCNC.
++
++## What this license covers
++
++Everything in this repository written by Rev. J. Money / JMSCNC is licensed under the
++PolyForm Noncommercial License 1.0.0 (see LICENSE): the chat page, the Android app, the
++firmware patches and new firmware files (voice relay, module name and code, UART chat
++bridge), scripts and docs.
++
++You may use, change and share it for any **noncommercial** purpose.
++
++## Commercial use needs permission
++
++Selling it, bundling it with a product, or any other commercial use, by anyone (including
++module makers and resellers), needs a separate written commercial license from
++Rev. J. Money / JMSCNC. Ask via https://jmscnc.com or GitHub (@revjmoney).
++
++## Third-party code keeps its own license
++
++- RFOXiA MultiNav Pro+ firmware (the code the patches apply to): Apache License 2.0, by RFOXiA.
++- STMicroelectronics HAL, BLE stack and CMSIS: their original licenses (BSD-3-Clause / Apache 2.0 / ST terms), as included in their folders.
++
++The PolyForm license applies only to the Rev. J. Money / JMSCNC additions and changes.
++Versions of this project published earlier under Apache 2.0 stay available under that license.
+\ No newline at end of file
+diff --git a/STM32_BLE/App/module_config.c b/STM32_BLE/App/module_config.c
+index 79c4092..76091ba 100644
+--- a/STM32_BLE/App/module_config.c
++++ b/STM32_BLE/App/module_config.c
+@@ -1,3 +1,6 @@
++/* Simian MultiNav+ addition. Copyright (c) 2026 Rev. J. Money / JMSCNC.
++ * Licensed under the PolyForm Noncommercial License 1.0.0 (LICENSE-SIMIAN.md).
++ * Commercial use requires a separate license from Rev. J. Money / JMSCNC. */
+ /**
+   ******************************************************************************
+   * @file    module_config.c
+diff --git a/STM32_BLE/App/module_config.h b/STM32_BLE/App/module_config.h
+index 064f624..5907166 100644
+--- a/STM32_BLE/App/module_config.h
++++ b/STM32_BLE/App/module_config.h
+@@ -1,3 +1,6 @@
++/* Simian MultiNav+ addition. Copyright (c) 2026 Rev. J. Money / JMSCNC.
++ * Licensed under the PolyForm Noncommercial License 1.0.0 (LICENSE-SIMIAN.md).
++ * Commercial use requires a separate license from Rev. J. Money / JMSCNC. */
+ /**
+   ******************************************************************************
+   * @file    module_config.h
+diff --git a/STM32_BLE/App/uart_chat_bridge.c b/STM32_BLE/App/uart_chat_bridge.c
+index 5eac00c..23a6aec 100644
+--- a/STM32_BLE/App/uart_chat_bridge.c
++++ b/STM32_BLE/App/uart_chat_bridge.c
+@@ -1,3 +1,6 @@
++/* Simian MultiNav+ addition. Copyright (c) 2026 Rev. J. Money / JMSCNC.
++ * Licensed under the PolyForm Noncommercial License 1.0.0 (LICENSE-SIMIAN.md).
++ * Commercial use requires a separate license from Rev. J. Money / JMSCNC. */
+ /**
+   ******************************************************************************
+   * @file    uart_chat_bridge.c
+diff --git a/STM32_BLE/App/uart_chat_bridge.h b/STM32_BLE/App/uart_chat_bridge.h
+index 1c79055..5ff4165 100644
+--- a/STM32_BLE/App/uart_chat_bridge.h
++++ b/STM32_BLE/App/uart_chat_bridge.h
+@@ -1,3 +1,6 @@
++/* Simian MultiNav+ addition. Copyright (c) 2026 Rev. J. Money / JMSCNC.
++ * Licensed under the PolyForm Noncommercial License 1.0.0 (LICENSE-SIMIAN.md).
++ * Commercial use requires a separate license from Rev. J. Money / JMSCNC. */
+ /**
+   ******************************************************************************
+   * @file    uart_chat_bridge.h
+diff --git a/STM32_BLE/App/voice_server.c b/STM32_BLE/App/voice_server.c
+index 81dfbdf..fd37e90 100644
+--- a/STM32_BLE/App/voice_server.c
++++ b/STM32_BLE/App/voice_server.c
+@@ -1,3 +1,6 @@
++/* Simian MultiNav+ addition. Copyright (c) 2026 Rev. J. Money / JMSCNC.
++ * Licensed under the PolyForm Noncommercial License 1.0.0 (LICENSE-SIMIAN.md).
++ * Commercial use requires a separate license from Rev. J. Money / JMSCNC. */
+ /**
+   ******************************************************************************
+   * @file    voice_server.c
+diff --git a/STM32_BLE/App/voice_server.h b/STM32_BLE/App/voice_server.h
+index 617fe41..0cb960c 100644
+--- a/STM32_BLE/App/voice_server.h
++++ b/STM32_BLE/App/voice_server.h
+@@ -1,3 +1,6 @@
++/* Simian MultiNav+ addition. Copyright (c) 2026 Rev. J. Money / JMSCNC.
++ * Licensed under the PolyForm Noncommercial License 1.0.0 (LICENSE-SIMIAN.md).
++ * Commercial use requires a separate license from Rev. J. Money / JMSCNC. */
+ /**
+   ******************************************************************************
+   * @file    voice_server.h
+-- 
+2.56.1.windows.2
+

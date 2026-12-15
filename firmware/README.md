@@ -4,11 +4,38 @@
 
 > **No warranty. Flash at your own risk.** These files are provided as is, without warranty of any kind. Flashing modified firmware can leave a module unusable until stock firmware is restored.
 
+## Simian firmware (recommended)
+
+Simian MultiNav+ firmware adds these on top of upstream V2.5:
+
+- **Voice relay channel:** a voice service (`0000ABD0`, write `ABD1`, notify `ABD2`) carrying up to 244 bytes per packet, relayed to the far module.
+- **Module name:** 1 to 16 characters, advertised over Bluetooth. Default "RFOXiA BLE".
+- **Access code:** default **696969**. The page or app sends it right after connecting (`0xC5` + 6 digits on the BConnection state characteristic). A wrong code, or none within 30 s, drops the link. No OS Bluetooth pairing is needed.
+- **Settings commands** on the same characteristic: `0xC1` + name, `0xC2` + code, `0xC3` + `0`/`1` (code on/off), `0xC4` (read settings). Over serial: `/name`, `/pin`, `/security on|off`, `/info`. Saving restarts the module.
+- The UART chat bridge below.
+
+| File | What |
+|---|---|
+| [simian-multinav-bridge-v2.5.hex](simian-multinav-bridge-v2.5.hex) | Simian firmware with the UART chat bridge on CON4 |
+| [simian-multinav-v2.5.hex](simian-multinav-v2.5.hex) | Simian firmware without the bridge (UART stays debug output) |
+| [simian-multinav.patch](simian-multinav.patch) | The Simian changes as git patches on top of the bridge patch |
+
+```
+e4862dec2d496d748a3b9eab7228a2327ff1e15e7d40ea3e6cd19f0aea406724  simian-multinav-bridge-v2.5.hex
+bd4a420126fca704545ebddc4bb36456eacfa7ff647b1cf9c22bdba260582bdc  simian-multinav-v2.5.hex
+```
+
+**Status:** the bridge build runs on a module, with the access code and Bluetooth chat confirmed from a PC. Voice over the voice channel, the module-to-module relay with this firmware, and the build without the bridge are not yet tested on hardware.
+
+Flash it the same way as below (`STM32_Programmer_CLI -c port=SWD -w simian-multinav-bridge-v2.5.hex -v -rst`). Flash both modules: the far link and voice relay expect the same firmware on both ends.
+
+Licensing: the Simian additions are PolyForm Noncommercial 1.0.0 (see [../LICENSE](../LICENSE) and [../NOTICE.md](../NOTICE.md)); the upstream code stays Apache 2.0.
+
 ## Upstream
 
 - Upstream source: https://github.com/RFOXiA/MultiNav-Pro-Long-Range-BLE-Module-Firmware-STM32WB07
 - Base: commit `8d0b4729cf0123ba8fc6d761d6e939ad00c852ef` (`8d0b472`), tag **v2.5.0**.
-- License: Apache License 2.0, copied from upstream as [../LICENSE](../LICENSE). Upstream has no NOTICE file. Trademarks are excluded from the license and the hardware design is proprietary. ST and ARM components keep their own terms.
+- Upstream license: Apache License 2.0. Upstream has no NOTICE file. Trademarks are excluded from the license and the hardware design is proprietary. ST and ARM components keep their own terms.
 
 ## Files
 
@@ -44,7 +71,7 @@ a023d83d4190afc636f570ea74fa30913ef2bea7ccba43acea49272308b5084f  stock-v2.5-reb
 - Bluetooth behaviour, GATT handles and advertising are unchanged, so a stock module can talk to a bridge module over the long-range link.
 - **Modification notice:** the changed source files are provided as [uart-chat-bridge.patch](uart-chat-bridge.patch). Modified files in the patch carry the change; no full modified source files are included here.
 
-**Status: built, not yet tested on hardware.**
+**Status:** the bridge firmware runs on a module; the serial chat over CON4 itself is not yet tested on hardware.
 
 ## Build
 

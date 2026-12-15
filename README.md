@@ -1,35 +1,70 @@
-<p align="center"><img src="jmscnc-logo.png" alt="JMSCNC monkey logo" width="72"></p>
+<p align="center"><img src="simian-logo.svg" alt="Simian MultiNav+ logo: two baby Yagis with laser beams, a talking face and a Wi-Fi robot" width="120"></p>
 
 # Simian MultiNav+ by Rev. J. Money / JMSCNC
 
 Made by Rev. J. Money / JMSCNC: [jmscnc.com](https://jmscnc.com) | [X @StunGod](https://x.com/StunGod) | [GitHub](https://github.com/revjmoney) | [Source repo](https://github.com/revjmoney/rfoxia-chat)
 
+Chat, GPS tracking, push-to-talk voice and control for **RFOXiA MultiNav Pro+** long-range BLE modules. It runs in Chrome on PC and Android, and as an Android app. It talks to a module over Bluetooth, or over USB serial through a module running the UART bridge firmware.
 
-Browser chat and control tools for RFOXiA MultiNav Pro+ long-range BLE modules, plus a serial bridge firmware mod that lets a desktop without Bluetooth chat through a module over a USB-serial adapter.
+- **Live page:** https://revjmoney.github.io/rfoxia-chat/
+- **Android app and firmware downloads:** [Releases](https://github.com/revjmoney/rfoxia-chat/releases/latest)
 
-Live page: https://revjmoney.github.io/rfoxia-chat/
+## Screenshots
 
-## Web page
+| Chat | GPS telemetry | Compass and track map |
+|---|---|---|
+| ![Chat tab with channels, quick buttons, voice and a map pin](docs/screenshots/desktop-chat.jpg) | ![GPS tab with link RSSI, packet loss and distance](docs/screenshots/desktop-gps.jpg) | ![Compass arrow to the far module and the track map](docs/screenshots/desktop-compass-map.jpg) |
 
-The [live page](https://revjmoney.github.io/rfoxia-chat/) is [index.html](index.html). It is a browser chat and control page that talks to a module over Web Bluetooth, or over Web Serial to a module running the UART chat bridge firmware. Use Chrome or Edge on desktop.
+| Settings | Android app | Android icon |
+|---|---|---|
+| ![Settings tab with module name, code and voice options](docs/screenshots/desktop-settings.jpg) | ![The Android app on a Galaxy phone](docs/screenshots/android-app-chat.jpg) | ![The launcher icon](docs/screenshots/android-launcher-icon.jpg) |
 
-- Chat with the far module through the local module, with the 50-byte message counter, splitting of longer messages, and delivery receipts.
-- Scan for far modules, show them as a list with name, address and RSSI, link to one, and drop the far link.
-- Show the module's link state by name.
-- Bluetooth mode also reads the local module's sensor service, can send sensor view commands, and has a joystick and motor control pad (arrows, shapes, modes, toggles and a draggable knob) that sends codes to the motor characteristic.
-- Serial mode maps the same buttons to the bridge commands and keeps module debug lines in a separate pane.
+The desktop screenshots use simulated demo messages and positions so every panel has something in it.
 
-Open the live page, pick Bluetooth or Serial at the top, and connect. Web Bluetooth and Web Serial need a secure page, which the live HTTPS page is. Close the official phone app before connecting from the PC, because the module accepts one phone or PC at a time.
+## Features
 
-## Serial bridge firmware
+- **Chat** through the local module to the far module, with the 50-byte counter, splitting of longer messages and delivery receipts.
+- **Channels** as tags (`#ops`, `#fun`, your own): filter the view and pick where to send. Both ends still receive everything, so channels are labels, not privacy.
+- **Emoji** picker and `:shortcodes:`, **quick buttons** (OK, On my way, Come back, Wait, Need help), **share location** as a map pin, and **SOS** with your position (hold for 1 s).
+- **Push-to-talk voice**: Opus recorded in the browser and sent as binary frames, over the module's voice channel on Simian firmware, or split into chat messages on stock firmware.
+- **GPS telemetry**: your phone's position goes to the far module every 1 to 30 s. Both ends log position, link RSSI, distance, packet loss and the module's sensors, and download the log as CSV.
+- **Compass** pointing at the far module with distance, an offline **track map** of both paths, and a **range-test** mode with round-trip times and an RSSI-vs-distance chart.
+- **Alerts**: vibration, beep and system notifications when a message arrives in the background.
+- **Link control**: scan for far modules, link to one, drop the link, and see the link state.
+- **Module settings** (Simian firmware): change the module's name and access code.
+- **Control**: joystick and motor pad for the module's motor service. **Console**: raw commands, GATT services and a hex log.
 
-[firmware/](firmware/) holds a modified build of the upstream RFOXiA firmware (V2.5, Apache 2.0; our changes are PolyForm Noncommercial) that turns the module's UART into a chat link: 115200 baud on USART1, PB14 RX and PB15 TX on CON4. It includes the bridge images, a stock image for going back, the source patch, a build script and a terminal chat client. See [firmware/README.md](firmware/README.md) for what changed, how to build, how to flash with an ST-Link, and how to restore stock.
+## Getting started
+
+1. **PC:** open the [live page](https://revjmoney.github.io/rfoxia-chat/) in Chrome or Edge, pick Bluetooth, and click **Connect module**.
+2. **Android:** either open the live page in Chrome, or install the app from [Releases](https://github.com/revjmoney/rfoxia-chat/releases/latest). The app keeps the link, GPS and voice running with the screen off.
+3. Close the official phone app first: a module accepts one phone or PC at a time.
+4. On the **Link** tab, scan and link to the far module. Then chat on the **Chat** tab, or start GPS on the **GPS & sensors** tab.
+
+Web Bluetooth and Web Serial need a secure page, which the live HTTPS page is.
+
+## Module access code (Simian firmware)
+
+Modules running Simian firmware only accept a phone or PC that knows the module's access code. The default code is **696969**; change it on the **Settings** tab.
+
+- The page and the app send the code right after connecting. There's no pairing in Windows or Android Bluetooth settings.
+- A wrong code, or no code within 30 s, and the module drops the link. The page then asks for the code and saves it.
+- The link between the two modules isn't protected by the code yet.
+
+## Firmware
+
+[firmware/](firmware/) holds builds and patches of the upstream RFOXiA firmware (V2.5):
+
+- **Simian firmware:** the voice relay channel (up to 244 bytes per packet), a changeable module name, the access code, and the UART chat bridge. Builds are attached to each [release](https://github.com/revjmoney/rfoxia-chat/releases/latest).
+- **UART chat bridge:** 115200 baud on USART1, PB14 RX and PB15 TX on CON4, for a PC without Bluetooth through a USB-serial adapter.
+
+See [firmware/README.md](firmware/README.md) for how to build, how to flash with an ST-Link, and how to go back to stock.
 
 No warranty. Flash at your own risk. Tested only on my own hardware.
 
 ## Wiring
 
-[WIRING.md](WIRING.md) shows how to wire a USB-serial adapter to the module, with a [diagram](wiring-diagram.svg). It includes the power warning: the 3.3V pins of most USB-serial adapters are too weak for transmit peaks of about 100 mA or more, so use a proper 3.3V supply.
+[WIRING.md](WIRING.md) shows how to wire a USB-serial adapter (an FT232RL set to 3.3 V works well) to the module, with a [diagram](wiring-diagram.svg). It includes the power warning: the 3.3 V pins of most USB-serial adapters are too weak for transmit peaks of about 100 mA or more, so use a proper 3.3 V supply.
 
 ## Support
 
