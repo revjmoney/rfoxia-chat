@@ -1532,12 +1532,19 @@ function voiceStatus(t){ $("voiceStatus").textContent = t; }
 function voiceSendBytes(u){
   if (VOICE.inflight > 6){ VOICE.dropped++; return; }      // the link is behind: drop instead of building delay
   VOICE.inflight++;
+  if (isSerial()){                                        // bridge line: "/v <base64>" (Simian firmware)
+    let s = ""; for (const b of u) s += String.fromCharCode(b);
+    SER.writer.write(enc.encode("/v " + btoa(s) + "\n"))
+      .catch(e => raw("er", "voice write " + e.message))
+      .finally(() => { VOICE.inflight--; });
+    return;
+  }
   writeChar(S.chVoiceW || S.chWrite, u, "VOICE", { gap:0, quiet:true })
     .catch(e => raw("er", "voice write " + e.message))
     .finally(() => { VOICE.inflight--; });
 }
 function voiceSendFrame(bytes){
-  const room = (S.chVoiceW ? VOICE_CH_MAX : MAX_BYTES) - VOICE.HDR, count = Math.ceil(bytes.length / room);
+  const room = (S.chVoiceW || isSerial() ? VOICE_CH_MAX : MAX_BYTES) - VOICE.HDR, count = Math.ceil(bytes.length / room);
   if (count > 15){ VOICE.dropped++; return; }
   const seq = VOICE.seq; VOICE.seq = (VOICE.seq + 1) & 0xff;
   for (let i = 0; i < count; i++){
@@ -1551,8 +1558,7 @@ function voiceSendFrame(bytes){
 }
 async function pttDown(){
   if (VOICE.tx) return;
-  if (isSerial()){ logMsg("err", "Voice needs Bluetooth mode. The serial bridge only carries text lines."); return; }
-  if (!S.connected || !S.chWrite){ logMsg("err", "Connect the module first."); return; }
+  if (!S.connected || (!isSerial() && !S.chWrite) || (isSerial() && !SER.writer)){ logMsg("err", "Connect the module first."); return; }
   if (!voiceSupported()){ logMsg("err", "This browser cannot encode Opus (needs Chrome or Edge 94+ with WebCodecs)."); return; }
   VOICE.tx = true; $("btnPtt").classList.add("on"); $("btnPtt").textContent = "🔴 Talking"; audioCtx();
   try {
@@ -1592,7 +1598,7 @@ async function pttUp(){
   try { if (VOICE.enc) VOICE.enc.close(); } catch(_){}
   if (VOICE.stream) VOICE.stream.getTracks().forEach(t => t.stop());
   VOICE.reader = VOICE.enc = VOICE.stream = null;
-  if (S.connected && S.chWrite && VOICE.txFrames) voiceSendBytes(new Uint8Array([VOICE.MAGIC_END, VOICE.seq]));
+  if (S.connected && (S.chWrite || (isSerial() && SER.writer)) && VOICE.txFrames) voiceSendBytes(new Uint8Array([VOICE.MAGIC_END, VOICE.seq]));
   if (VOICE.txEl){ const st = VOICE.txEl.lastChild; st.textContent = "✓ " + st.textContent; st.className = "st ok"; }
   VOICE.txEl = null; voiceStatus("idle");
 }
@@ -1822,6 +1828,11 @@ function serFeed(chunk){
 function serLine(bytes){
   const line = dec.decode(bytes);
   if (!line.length) return;
+  if (line.startsWith("VO> ")){                           // voice from the far module (Simian firmware)
+    try { const s = atob(line.slice(4).trim()), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); voiceRx(u); }
+    catch(_){ }
+    return;
+  }
   raw(line.startsWith("RX> ") ? "rx" : line.startsWith("ERR") ? "er" : "rx", "SERIAL", bytes);
   let m;
   if (line.startsWith("RX> ")) { handleIncomingChat(bytes.slice(4)); return; }

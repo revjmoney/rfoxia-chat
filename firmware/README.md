@@ -16,7 +16,7 @@ Simian MultiNav+ firmware adds these on top of upstream V2.5:
 - **Serial bridge switch:** the UART chat bridge below is **on by default**. Turn it off (Settings tab, or `/bridge off`) to give CON4 back to stock 9600-baud debug output, for example to free it for a GPS receiver.
 - **OLED status screen (optional):** a 0.96" SSD1306 (128x64, I2C 0x3C/0x3D) on CON3 is found at boot. It shows the module name, phone/PC state, the far module with signal bars, message counts and the last message. No screen, no change.
 - **Breathing status LED (optional):** LED + 330 ohm to GND on CON3 EXTI8 (PB8). Breathes all the time, fading fully out to off, and blinks fast while chat or voice goes in or out. Saved on/off, default on, no restart needed. PB8 is the air-quality sensor's interrupt on RFOXiA's sensor board: switch the LED off if you fit that board.
-- **Settings commands** on the same characteristic: `0xC1` + name, `0xC2` + code, `0xC3` + `0`/`1` (code on/off), `0xC4` (read settings), `0xC6` + `0`/`1` (serial bridge off/on), `0xC7` + `0`/`1` (LED off/on). Over serial: `/name`, `/pin`, `/security on|off`, `/bridge on|off`, `/led on|off`, `/info`. Saving restarts the module, except the LED setting.
+- **Settings commands** on the same characteristic: `0xC1` + name, `0xC2` + code, `0xC3` + `0`/`1` (code on/off), `0xC4` (read settings), `0xC6` + `0`/`1` (serial bridge off/on), `0xC7` + `0`/`1` (LED off/on). Over serial: `/name`, `/pin`, `/security on|off`, `/bridge on|off`, and voice over the bridge: `/v <base64>` lines in, `VO> <base64>` lines out (the page does this in Serial mode)`, `/led on|off`, `/info`. Saving restarts the module, except the LED setting.
 
 One firmware file covers both uses:
 
