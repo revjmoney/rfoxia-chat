@@ -7,7 +7,7 @@ Made by Rev. J. Money / JMSCNC: [jmscnc.com](https://jmscnc.com) | [X @StunGod](
 Chat, GPS tracking, push-to-talk voice and control for **RFOXiA MultiNav Pro+** long-range BLE modules. It runs in Chrome on PC and Android, and as an Android app. It talks to a module over Bluetooth, or over USB serial through a module running the UART bridge firmware.
 
 - **Live page:** https://revjmoney.github.io/rfoxia-chat/
-- **Android app and firmware downloads:** [Releases](https://github.com/revjmoney/rfoxia-chat/releases/latest) (current version **v1.69.002**)
+- **Android app and firmware downloads:** [Releases](https://github.com/revjmoney/rfoxia-chat/releases/latest) (current version **v1.69.003**: Android, Windows, macOS and Linux apps, firmware, ESP32 bridge, case)
 
 ## Links
 
@@ -67,12 +67,22 @@ Modules running Simian firmware only accept a phone or PC that knows the module'
 
 [firmware/](firmware/) holds builds and patches of the upstream RFOXiA firmware (V2.5):
 
-- **Simian firmware v1.69.002:** one file with the voice relay channel (up to 244 bytes per packet), a changeable module name, the access code, the UART chat bridge, an optional 0.96" OLED status screen and an optional breathing status LED. It's attached to each [release](https://github.com/revjmoney/rfoxia-chat/releases/latest).
+- **Simian firmware v1.69.003:** one file with the voice relay channel (also over the USB serial bridge) (up to 244 bytes per packet), a changeable module name, the access code, the UART chat bridge, an optional 0.96" OLED status screen and an optional breathing status LED. It's attached to each [release](https://github.com/revjmoney/rfoxia-chat/releases/latest).
 - **UART chat bridge:** 115200 baud on USART1, PB14 RX and PB15 TX on CON4, for a PC without Bluetooth through a USB-serial adapter. On by default; switch it off on the Settings tab to free CON4 (for example for a GPS receiver).
 
 See [firmware/README.md](firmware/README.md) for how to build, how to flash with an ST-Link, and how to go back to stock.
 
 No warranty. Flash at your own risk. Tested only on my own hardware.
+
+## Desktop apps
+
+Windows, macOS and Linux builds are on the [release page](https://github.com/revjmoney/rfoxia-chat/releases/latest). They are the same page in their own window, with Bluetooth and USB serial built in. They are not code-signed yet:
+
+- **Windows:** unzip, run `Simian MultiNav+.exe`. If SmartScreen appears: **More info → Run anyway**.
+- **macOS:** unzip, then right-click the app → **Open** the first time.
+- **Linux:** `chmod +x` the AppImage and run it.
+
+No download at all: open the live page in Chrome or Edge and choose **Install** (or Settings → Install app).
 
 ## Wiring
 

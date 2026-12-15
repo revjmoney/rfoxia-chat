@@ -22,16 +22,16 @@ One firmware file covers both uses:
 
 | File | What |
 |---|---|
-| [simian-multinav-v1.69.002.hex](simian-multinav-v1.69.002.hex) | Simian MultiNav+ firmware v1.69.002 (based on RFOXiA V2.5) |
+| [simian-multinav-v1.69.003.hex](simian-multinav-v1.69.003.hex) | Simian MultiNav+ firmware v1.69.003 (based on RFOXiA V2.5): adds voice over the serial bridge |
 | [simian-multinav.patch](simian-multinav.patch) | The Simian changes as git patches on top of the bridge patch |
 
 ```
-dcb1cd5c136556ab020e95d4bce2f1a5b4c48c4bcebac173a5e50908f5ba9519  simian-multinav-v1.69.002.hex
+1431e5d972fe0c884750014b70c3d16994c71b5dd8b97382960597d807f2fcae  simian-multinav-v1.69.003.hex
 ```
 
 **Status:** runs on a module, with the access code and Bluetooth chat confirmed from a PC. The LED pin and OLED code run on a module (checked over the ST-Link), but no screen or LED has been wired up yet. Not yet tested on hardware: voice over the voice channel, the module-to-module relay with this firmware, the serial side of the bridge, switching the bridge off, and a real OLED and LED.
 
-Flash it the same way as below (`STM32_Programmer_CLI -c port=SWD -w simian-multinav-v1.69.002.hex -v -rst`). Flash both modules: the far link and voice relay expect the same firmware on both ends.
+Flash it the same way as below (`STM32_Programmer_CLI -c port=SWD -w simian-multinav-v1.69.003.hex -v -rst`). Flash both modules: the far link and voice relay expect the same firmware on both ends.
 
 Licensing: the Simian additions are PolyForm Noncommercial 1.0.0 (see [../LICENSE](../LICENSE) and [../NOTICE.md](../NOTICE.md)); the upstream code stays Apache 2.0.
 
