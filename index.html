@@ -345,7 +345,7 @@
     <div class="row"><span class="kv">Pairing code</span><input id="modPin" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="6 digits" style="background:#05080a;color:var(--fg);border:1px solid #2a3d45;font:inherit;padding:3px;width:90px"> <button id="btnModPin">Save code</button></div>
     <div class="row"><span class="kv">Code pairing</span><button id="btnSecOn">On</button> <button id="btnSecOff">Off</button> <button id="btnModInfo">Read settings</button></div>
     <div class="kv">Module: <b id="modInfo">not read yet</b></div>
-    <div class="note">Needs the Simian firmware patch on the module. Default pairing code: <b>696969</b>. With code pairing on, your phone or PC asks for the code the first time it connects; until it pairs, the module ignores it and drops it after 30 s. Saving restarts the module (about 1 s) and this page reconnects by itself. After changing the code or turning pairing on or off, remove the module from your phone's or PC's Bluetooth settings, then connect again with the new code.</div>
+    <div class="note">Needs the Simian firmware patch on the module. Default code: <b>696969</b>. With the code on, this page sends the code right after connecting. A wrong code, or none within 30 s, and the module drops the link; the page then asks for the code. No Bluetooth pairing in Windows or Android settings is needed. Saving restarts the module (about 1 s) and this page reconnects by itself.</div>
     <h2>VOICE</h2>
     <div class="row"><span class="kv">Quality</span>
       <select id="voiceRate"><option value="6000" selected>6 kbit/s (fits one message per 60 ms)</option><option value="8000">8 kbit/s (split frames)</option><option value="12000">12 kbit/s (split frames)</option></select></div>
@@ -407,7 +407,8 @@ const UUID = {
   voiceNotify:"0000abd2-0000-1000-8000-00805f9b34fb",
 };
 const VOICE_CH_MAX = 244;       // voice_server.h VOICE_MAX_PACKET
-const CFG_CMD = { NAME:0xC1, PIN:0xC2, SEC:0xC3, INFO:0xC4 };   // module_config.h
+const CFG_CMD = { NAME:0xC1, PIN:0xC2, SEC:0xC3, INFO:0xC4, UNLOCK:0xC5 };   // module_config.h
+const modCode = { get(){ return localStorage.getItem("simianCode") || "696969"; }, set(v){ localStorage.setItem("simianCode", v); } };
 /* Sensor service 0020bc9a characteristics (sensor_server.c:103-111), all READ + NOTIFY. */
 const SENSORS = [
   { key:"temp",  name:"Temp",     uuid:"0122bc9a-7856-3412-7856-341278563412" },
@@ -657,8 +658,12 @@ async function openGatt(){
   S.gattFound = ["chat"]; if (S.chState) S.gattFound.push("bconnection");
   await discoverExtras();
   S.connected = true; S.reconnectTries = 0; S.state = null; S.peerUp = false; S.peerInfo = null; S.peerRssi = null; S.listKind = "";
-  logMsg("sys", "Connected. Chat notifications on." + (S.chVoiceW ? " Simian firmware: if asked, enter the pairing code (default 696969)." : ""));
+  logMsg("sys", "Connected. Chat notifications on.");
   refreshUi();
+  if (S.chVoiceW && S.chState) {   // Simian firmware: unlock this link with the module code
+    const c = modCode.get(), u = new Uint8Array(7); u[0] = CFG_CMD.UNLOCK; u.set(enc.encode(c), 1);
+    writeChar(S.chState, u, "B_STATE unlock").catch(e => logMsg("err", "Unlock not sent: " + e.message));
+  }
   if (S.chState) setTimeout(() => sendCmd(CMD.STATUS, "status 's'"), 300);
 }
 
@@ -1176,10 +1181,17 @@ $("btnCsv").onclick = downloadCsv;
 /* ---------- module settings (Simian firmware patch, module_config.h) ---------- */
 function onCfgReply(t){
   raw("rx", "CFG " + t);
+  if (/unlock=ok/.test(t)) { logMsg("sys", "Module unlocked with the code."); return; }
+  if (/unlock=bad/.test(t)) {
+    logMsg("err", "Module rejected the code and will drop this link.");
+    const v = prompt("Module code (6 digits):", "");
+    if (v && /^\d{6}$/.test(v)) { modCode.set(v); logMsg("sys", "Code saved; reconnecting with it."); }
+    return;
+  }
   if (/^CFG OK/.test(t)) { logMsg("sys", "Module saved the setting and is restarting. Reconnecting..."); $("modInfo").textContent = "restarting"; return; }
   if (/^CFG ERR/.test(t)) { logMsg("err", "Module refused: " + t.slice(8)); return; }
   const m = /name=(.*) sec=(\w+) pin=(\w+) paired=(\w+)/.exec(t);
-  $("modInfo").textContent = m ? (m[1] + ", code pairing " + m[2] + ", code " + (m[3] === "default" ? "default (696969)" : "custom") + (isSerial() ? "" : ", this link " + (m[4] === "yes" ? "paired" : "not paired"))) : t;
+  $("modInfo").textContent = m ? (m[1] + ", code pairing " + m[2] + ", code " + (m[3] === "default" ? "default (696969)" : "custom") + (isSerial() ? "" : ", this link " + (m[4] === "yes" ? "unlocked" : "locked"))) : t;
   if (m && !$("modName").value) $("modName").value = m[1];
 }
 async function cfgSend(kind, arg){
@@ -1194,6 +1206,7 @@ async function cfgSend(kind, arg){
   const u = new Uint8Array(1 + body.length); u[0] = code; u.set(body, 1);
   try { await writeChar(S.chState, u, "B_STATE config " + kind); }
   catch(e){ logMsg("err", "Setting not sent: " + e.message); return; }
+  if (kind === "pin") modCode.set(arg);   // reconnect unlocks with the new code
   if (kind !== "info") { S.userDisconnect = false; }   // module reboots; auto-reconnect picks it up
   else setTimeout(() => { if ($("modInfo").textContent === "not read yet") $("modInfo").textContent = "no reply: stock firmware, or this link is not paired yet"; }, 2500);
 }
