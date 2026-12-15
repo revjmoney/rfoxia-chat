@@ -128,7 +128,7 @@
   .emojiPanel { display:none; flex-wrap:wrap; gap:2px; padding:6px 10px; background:#05080a; border-top:1px solid var(--line); max-height:150px; overflow:auto; }
   .emojiPanel.on { display:flex; }
   .emojiPanel button { font-size:20px; padding:2px 5px; background:none; border:none; font-family:"Segoe UI Emoji","Noto Color Emoji",sans-serif; }
-  .ptt { align-self:stretch; min-width:96px; }
+  .ptt { align-self:stretch; min-width:96px; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
   .ptt.on { background:#4a1020; border-color:var(--red); color:#fff; }
   .ptt.rx { border-color:#c9a3ff; color:#c9a3ff; }
   canvas.plot { width:100%; max-width:640px; background:#05080a; border:1px solid var(--line); display:block; touch-action:none; }
@@ -443,7 +443,9 @@ const S = {
 };
 
 /* ---------- mode (Bluetooth / Serial) ---------- */
-let MODE = localStorage.getItem("rfoxia_mode") === "serial" ? "serial" : "ble";
+const HAS_SERIAL = !!navigator.serial;     // no Web Serial in the Android app or Android Chrome: Bluetooth only
+let MODE = HAS_SERIAL && localStorage.getItem("rfoxia_mode") === "serial" ? "serial" : "ble";
+if (!HAS_SERIAL){ const o = document.querySelector('#mode option[value="serial"]'); if (o) o.remove(); }
 const isSerial = () => MODE === "serial";
 const SER = { port:null, reader:null, writer:null, buf:[], reading:false, pending:[], devTmp:[] };
 
@@ -1682,6 +1684,8 @@ $("rangeEvery").addEventListener("change", () => { if (RANGE.on){ clearInterval(
   const b = $("btnPtt");
   b.addEventListener("pointerdown", (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch(_){} pttDown(); });
   b.addEventListener("pointerup", pttUp); b.addEventListener("pointercancel", pttUp);
+  b.addEventListener("lostpointercapture", pttUp);
+  b.addEventListener("touchstart", (e) => e.preventDefault(), { passive:false });     // no scroll, selection or magnifier on a held finger
   b.addEventListener("contextmenu", (e) => e.preventDefault());
   const typing = () => /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
   document.addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !typing() && TABS.current === "chat"){ e.preventDefault(); pttDown(); } });
