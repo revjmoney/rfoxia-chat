@@ -660,7 +660,7 @@ async function openGatt(){
   S.connected = true; S.reconnectTries = 0; S.state = null; S.peerUp = false; S.peerInfo = null; S.peerRssi = null; S.listKind = "";
   logMsg("sys", "Connected. Chat notifications on.");
   refreshUi();
-  if (S.chVoiceW && S.chState) {   // Simian firmware: unlock this link with the module code
+  if (S.chState) {   // Simian firmware: unlock this link with the module code (stock firmware ignores 0xC5)
     const c = modCode.get(), u = new Uint8Array(7); u[0] = CFG_CMD.UNLOCK; u.set(enc.encode(c), 1);
     writeChar(S.chState, u, "B_STATE unlock").catch(e => logMsg("err", "Unlock not sent: " + e.message));
   }
