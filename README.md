@@ -1,17 +1,31 @@
 # RFOXiA Chat
 
-A browser chat and control page for RFOXiA MultiNav Pro+ long-range BLE modules. It talks to a module over Web Bluetooth, or over Web Serial to a module running the UART chat bridge firmware. Use Chrome or Edge on desktop.
+Browser chat and control tools for RFOXiA MultiNav Pro+ long-range BLE modules, plus a serial bridge firmware mod that lets a desktop without Bluetooth chat through a module over a USB-serial adapter.
 
 Live page: https://revjmoney.github.io/rfoxia-chat/
 
-## What it does
+## Web page
+
+The [live page](https://revjmoney.github.io/rfoxia-chat/) is [index.html](index.html). It is a browser chat and control page that talks to a module over Web Bluetooth, or over Web Serial to a module running the UART chat bridge firmware. Use Chrome or Edge on desktop.
 
 - Chat with the far module through the local module, with the 50-byte message counter, splitting of longer messages, and delivery receipts.
 - Scan for far modules, show them as a list with name, address and RSSI, link to one, and drop the far link.
 - Show the module's link state by name.
-- Bluetooth mode also reads the local module's sensor service and can send sensor view and motor/SPI commands.
+- Bluetooth mode also reads the local module's sensor service, can send sensor view commands, and has a joystick and motor control pad (arrows, shapes, modes, toggles and a draggable knob) that sends codes to the motor characteristic.
 - Serial mode maps the same buttons to the bridge commands and keeps module debug lines in a separate pane.
 
-## Use
-
 Open the live page, pick Bluetooth or Serial at the top, and connect. Web Bluetooth and Web Serial need a secure page, which the live HTTPS page is. Close the official phone app before connecting from the PC, because the module accepts one phone or PC at a time.
+
+## Serial bridge firmware
+
+[firmware/](firmware/) holds a modified build of the upstream RFOXiA firmware (V2.5, Apache 2.0) that turns the module's UART into a chat link: 115200 baud on USART1, PB14 RX and PB15 TX on CON4. It includes the bridge images, a stock image for going back, the source patch, a build script and a terminal chat client. See [firmware/README.md](firmware/README.md) for what changed, how to build, how to flash with an ST-Link, and how to restore stock.
+
+No warranty. Flash at your own risk. Not yet tested on hardware.
+
+## Wiring
+
+[WIRING.md](WIRING.md) shows how to wire a USB-serial adapter to the module, with a [diagram](wiring-diagram.svg). It includes the power warning: the 3.3V pins of most USB-serial adapters are too weak for transmit peaks of about 100 mA or more, so use a proper 3.3V supply.
+
+## License
+
+Firmware files are derived from upstream RFOXiA firmware under the Apache License 2.0, see [LICENSE](LICENSE).

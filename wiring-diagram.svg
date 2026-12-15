@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="470" viewBox="0 0 820 470" font-family="Consolas, 'Courier New', monospace" font-size="14">
+  <rect width="820" height="470" fill="#07090b"/>
+  <text x="410" y="28" fill="#39ff88" text-anchor="middle" font-size="18">RFOXiA MultiNav Pro+ serial bridge wiring</text>
+
+  <rect x="40" y="60" width="190" height="130" rx="4" fill="#0d1216" stroke="#3fd8ff"/>
+  <text x="135" y="84" fill="#3fd8ff" text-anchor="middle">ST-Link V2</text>
+  <text x="215" y="110" fill="#c8e6d0" text-anchor="end">SWDIO</text>
+  <text x="215" y="132" fill="#c8e6d0" text-anchor="end">SWCLK</text>
+  <text x="215" y="154" fill="#c8e6d0" text-anchor="end">GND</text>
+  <text x="215" y="176" fill="#c8e6d0" text-anchor="end">3.3V</text>
+
+  <rect x="40" y="220" width="190" height="60" rx="4" fill="#0d1216" stroke="#ffb638"/>
+  <text x="135" y="244" fill="#ffb638" text-anchor="middle">3.3V supply</text>
+  <text x="215" y="266" fill="#c8e6d0" text-anchor="end">3.3V / GND</text>
+
+  <rect x="40" y="310" width="190" height="130" rx="4" fill="#0d1216" stroke="#3fd8ff"/>
+  <text x="135" y="334" fill="#3fd8ff" text-anchor="middle">USB-serial adapter</text>
+  <text x="215" y="362" fill="#c8e6d0" text-anchor="end">RX</text>
+  <text x="215" y="388" fill="#c8e6d0" text-anchor="end">TX</text>
+  <text x="215" y="414" fill="#c8e6d0" text-anchor="end">GND</text>
+  <text x="135" y="434" fill="#ff4d5e" text-anchor="middle" font-size="12">3V3: leave unconnected</text>
+
+  <rect x="520" y="60" width="260" height="380" rx="4" fill="#0d1216" stroke="#39ff88"/>
+  <text x="650" y="86" fill="#39ff88" text-anchor="middle">RFOXiA MultiNav Pro+</text>
+  <text x="535" y="106" fill="#6f8a7a" font-size="12">CON1</text>
+  <text x="535" y="110" fill="#c8e6d0"></text>
+  <text x="535" y="132" fill="#c8e6d0">SWDIO (PA2)</text>
+  <text x="535" y="154" fill="#c8e6d0">SWCLK (PA3)</text>
+  <text x="535" y="176" fill="#c8e6d0">GND</text>
+  <text x="535" y="240" fill="#c8e6d0">3.3V</text>
+  <text x="535" y="330" fill="#6f8a7a" font-size="12">CON4 (GNSS connector)</text>
+  <text x="535" y="362" fill="#c8e6d0">PB15 USART1_TX</text>
+  <text x="535" y="388" fill="#c8e6d0">PB14 USART1_RX</text>
+
+  <line x1="230" y1="106" x2="520" y2="128" stroke="#c8e6d0" stroke-width="2"/>
+  <line x1="230" y1="128" x2="520" y2="150" stroke="#c8e6d0" stroke-width="2"/>
+  <line x1="230" y1="150" x2="520" y2="172" stroke="#6f8a7a" stroke-width="2"/>
+  <line x1="230" y1="172" x2="520" y2="236" stroke="#ffb638" stroke-width="2"/>
+  <line x1="230" y1="262" x2="380" y2="262" stroke="#ffb638" stroke-width="2"/>
+  <line x1="380" y1="262" x2="380" y2="230" stroke="#ffb638" stroke-width="2"/>
+  <line x1="380" y1="230" x2="520" y2="236" stroke="#ffb638" stroke-width="2"/>
+  <text x="300" y="256" fill="#ffb638" font-size="12">use one supply</text>
+
+  <line x1="230" y1="358" x2="520" y2="358" stroke="#39ff88" stroke-width="2"/>
+  <line x1="230" y1="384" x2="520" y2="384" stroke="#39ff88" stroke-width="2"/>
+  <line x1="230" y1="410" x2="420" y2="410" stroke="#6f8a7a" stroke-width="2"/>
+  <line x1="420" y1="410" x2="420" y2="172" stroke="#6f8a7a" stroke-width="2"/>
+  <line x1="420" y1="172" x2="520" y2="172" stroke="#6f8a7a" stroke-width="2"/>
+  <text x="330" y="350" fill="#39ff88" font-size="12">adapter RX to module TX</text>
+  <text x="330" y="402" fill="#39ff88" font-size="12">adapter TX to module RX</text>
+  <text x="410" y="462" fill="#6f8a7a" text-anchor="middle" font-size="12">3.3 V logic only. Screw the antenna on before powering. Not tested on hardware.</text>
+</svg>
