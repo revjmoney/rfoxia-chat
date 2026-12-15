@@ -7,7 +7,7 @@ Made by Rev. J. Money / JMSCNC: [jmscnc.com](https://jmscnc.com) | [X @StunGod](
 Chat, GPS tracking, push-to-talk voice and control for **RFOXiA MultiNav Pro+** long-range BLE modules. It runs in Chrome on PC and Android, and as an Android app. It talks to a module over Bluetooth, or over USB serial through a module running the UART bridge firmware.
 
 - **Live page:** https://revjmoney.github.io/rfoxia-chat/
-- **Android app and firmware downloads:** [Releases](https://github.com/revjmoney/rfoxia-chat/releases/latest)
+- **Android app and firmware downloads:** [Releases](https://github.com/revjmoney/rfoxia-chat/releases/latest) (current version **v1.69.001**)
 
 ## Screenshots
 
@@ -31,7 +31,7 @@ The desktop screenshots use simulated demo messages and positions so every panel
 - **Compass** pointing at the far module with distance, an offline **track map** of both paths, and a **range-test** mode with round-trip times and an RSSI-vs-distance chart.
 - **Alerts**: vibration, beep and system notifications when a message arrives in the background.
 - **Link control**: scan for far modules, link to one, drop the link, and see the link state.
-- **Module settings** (Simian firmware): change the module's name and access code.
+- **Module settings** (Simian firmware): change the module's name and access code, and switch the serial bridge on CON4 on or off.
 - **Control**: joystick and motor pad for the module's motor service. **Console**: raw commands, GATT services and a hex log.
 
 ## Getting started
@@ -55,8 +55,8 @@ Modules running Simian firmware only accept a phone or PC that knows the module'
 
 [firmware/](firmware/) holds builds and patches of the upstream RFOXiA firmware (V2.5):
 
-- **Simian firmware:** the voice relay channel (up to 244 bytes per packet), a changeable module name, the access code, and the UART chat bridge. Builds are attached to each [release](https://github.com/revjmoney/rfoxia-chat/releases/latest).
-- **UART chat bridge:** 115200 baud on USART1, PB14 RX and PB15 TX on CON4, for a PC without Bluetooth through a USB-serial adapter.
+- **Simian firmware v1.69.001:** one file with the voice relay channel (up to 244 bytes per packet), a changeable module name, the access code, and the UART chat bridge. It's attached to each [release](https://github.com/revjmoney/rfoxia-chat/releases/latest).
+- **UART chat bridge:** 115200 baud on USART1, PB14 RX and PB15 TX on CON4, for a PC without Bluetooth through a USB-serial adapter. On by default; switch it off on the Settings tab to free CON4 (for example for a GPS receiver).
 
 See [firmware/README.md](firmware/README.md) for how to build, how to flash with an ST-Link, and how to go back to stock.
 

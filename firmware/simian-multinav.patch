@@ -1,7 +1,7 @@
 From 1f9719acaab28e909af7d79e9a386994cb083a08 Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 01:39:51 -0500
-Subject: [PATCH 1/5] Simian: voice relay service, module name/PIN config, PIN
+Subject: [PATCH 1/7] Simian: voice relay service, module name/PIN config, PIN
  pairing gate
 
 ---
@@ -995,7 +995,7 @@ index 0000000..617fe41
 From b61f8475d32dbc1c7bcb1c7d79afc263e2b4e962 Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 02:11:19 -0500
-Subject: [PATCH 2/5] Simian: pairing debug record (g_simian_dbg)
+Subject: [PATCH 2/7] Simian: pairing debug record (g_simian_dbg)
 
 ---
  STM32_BLE/App/module_config.c | 17 +++++++++++++++--
@@ -1059,7 +1059,7 @@ index 876abfb..e7004aa 100644
 From 610dbf99aa49d501e29f7ba9750cab076c4878be Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 02:13:40 -0500
-Subject: [PATCH 3/5] Simian: check security level after encryption from the
+Subject: [PATCH 3/7] Simian: check security level after encryption from the
  main loop (stack updates it late)
 
 ---
@@ -1127,7 +1127,7 @@ index e7004aa..a261c41 100644
 From 186bd08274d3f313913d7d767c0abbe3c8a4077b Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 02:18:16 -0500
-Subject: [PATCH 4/5] Simian: app-level unlock (0xC5 + code) instead of OS
+Subject: [PATCH 4/7] Simian: app-level unlock (0xC5 + code) instead of OS
  pairing
 
 Web Bluetooth on Windows never answers the Security Request, so links were dropped after 30 s. The page now sends the code after connecting; a wrong code drops the link at once.
@@ -1236,7 +1236,7 @@ index 0581a78..064f624 100644
 From b4fa7a6ecd183f9414c58864dad9d527a20e132e Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 02:32:31 -0500
-Subject: [PATCH 5/5] License Simian additions under PolyForm Noncommercial
+Subject: [PATCH 5/7] License Simian additions under PolyForm Noncommercial
  1.0.0
 
 Upstream RFOXiA code stays Apache 2.0.
@@ -1435,6 +1435,274 @@ index 617fe41..0cb960c 100644
  /**
    ******************************************************************************
    * @file    voice_server.h
+-- 
+2.56.1.windows.2
+
+From ff1a5b9f0d31b5cb5814daa68a03caea2902ec6d Mon Sep 17 00:00:00 2001
+From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 02:35:15 -0500
+Subject: [PATCH 6/7] NOTICE: free evaluation license for RFOXiA
+
+---
+ NOTICE-SIMIAN.md | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/NOTICE-SIMIAN.md b/NOTICE-SIMIAN.md
+index 248c97a..6646dbc 100644
+--- a/NOTICE-SIMIAN.md
++++ b/NOTICE-SIMIAN.md
+@@ -18,6 +18,10 @@ Selling it, bundling it with a product, or any other commercial use, by anyone (
+ module makers and resellers), needs a separate written commercial license from
+ Rev. J. Money / JMSCNC. Ask via https://jmscnc.com or GitHub (@revjmoney).
+ 
++## Free evaluation license for RFOXiA
++
++RFOXiA may use, test and demo this project internally, free of charge, to evaluate it with their MultiNav modules. This does not include selling it, shipping it in or with a product, or other commercial distribution; that needs a written commercial license from Rev. J. Money / JMSCNC.
++
+ ## Third-party code keeps its own license
+ 
+ - RFOXiA MultiNav Pro+ firmware (the code the patches apply to): Apache License 2.0, by RFOXiA.
+-- 
+2.56.1.windows.2
+
+From 63c7d4dc6693a2bddae615bcdb5645900a428f65 Mon Sep 17 00:00:00 2001
+From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 03:03:29 -0500
+Subject: [PATCH 7/7] Simian: one firmware; UART bridge on/off is a saved
+ setting (0xC6, /bridge)
+
+Bridge on (default): CON4 is the 115200 chat port. Off: UART back to stock 9600 debug output. Settings load before the UART starts.
+
+---
+ Core/Src/main.c                        |  1 +
+ Core/Src/usart.c                       |  4 +++-
+ STM32_BLE/App/bconnection_server_app.c |  3 ++-
+ STM32_BLE/App/module_config.c          | 15 ++++++++++++---
+ STM32_BLE/App/module_config.h          |  3 +++
+ STM32_BLE/App/uart_chat_bridge.c       | 19 ++++++++++++++++---
+ 6 files changed, 37 insertions(+), 8 deletions(-)
+
+diff --git a/Core/Src/main.c b/Core/Src/main.c
+index 338b89e..b057d06 100644
+--- a/Core/Src/main.c
++++ b/Core/Src/main.c
+@@ -349,6 +349,7 @@ int main(void)
+   MX_RADIO_Init();
+   MX_RADIO_TIMER_Init();
+   MX_RTC_Init();
++  ModuleCfg_Init();   /* Simian: load saved settings before the UART (bridge on/off picks its baud) */
+   MX_USART1_UART_Init();
+   MX_RNG_Init();
+   MX_PKA_Init();
+diff --git a/Core/Src/usart.c b/Core/Src/usart.c
+index 0b668fa..01d4a53 100644
+--- a/Core/Src/usart.c
++++ b/Core/Src/usart.c
+@@ -19,6 +19,7 @@
+ /* USER CODE END Header */
+ /* Includes ------------------------------------------------------------------*/
+ #include "usart.h"
++#include "module_config.h"
+ #include "app_conf.h"
+ #include "uart_chat_bridge.h"
+ 
+@@ -42,7 +43,8 @@ void MX_USART1_UART_Init(void)
+   /* USER CODE END USART1_Init 1 */
+   huart1.Instance = USART1;
+ #if (CFG_UART_CHAT_BRIDGE != 0)
+-  huart1.Init.BaudRate = CFG_UART_BRIDGE_BAUD;
++  /* Simian: one firmware; the saved setting picks bridge (115200) or stock debug (9600) */
++  huart1.Init.BaudRate = ModuleCfg_BridgeOn() ? CFG_UART_BRIDGE_BAUD : 9600;
+ #else
+   huart1.Init.BaudRate = 9600;
+ #endif
+diff --git a/STM32_BLE/App/bconnection_server_app.c b/STM32_BLE/App/bconnection_server_app.c
+index 2e4f71d..184968e 100644
+--- a/STM32_BLE/App/bconnection_server_app.c
++++ b/STM32_BLE/App/bconnection_server_app.c
+@@ -152,7 +152,7 @@ void BCONNECTION_SERVER_Notification(BCONNECTION_SERVER_NotificationEvt_t *p_Not
+     	uint8_t cmd=p_Notification->DataTransfered.p_Payload[0];
+     	/* Simian: unlock is the one command allowed before the link is unlocked */
+     	if (cmd != MODCFG_CMD_UNLOCK && !ModuleSec_Allowed(p_Notification->ConnectionHandle)) break;
+-    	if (cmd >= MODCFG_CMD_SET_NAME && cmd <= MODCFG_CMD_UNLOCK) {   /* Simian config */
++    	if (cmd >= MODCFG_CMD_SET_NAME && cmd <= MODCFG_CMD_BRIDGE) {   /* Simian config */
+     		BCONNECTION_SERVER_APP_ConfigCmd(p_Notification->DataTransfered.p_Payload,
+     		                                 p_Notification->DataTransfered.Length,
+     		                                 p_Notification->ConnectionHandle);
+@@ -813,6 +813,7 @@ static void BCONNECTION_SERVER_APP_ConfigCmd(const uint8_t *p, uint16_t len, uin
+     case MODCFG_CMD_SET_NAME: r = ModuleCfg_SetName(p + 1, len - 1); break;
+     case MODCFG_CMD_SET_PIN:  r = ModuleCfg_SetPin(p + 1, len - 1); break;
+     case MODCFG_CMD_SECURITY: r = (len >= 2) ? ModuleCfg_SetSecurity(p[1] == '1') : MODCFG_BAD_ARG; break;
++    case MODCFG_CMD_BRIDGE:   r = (len >= 2) ? ModuleCfg_SetBridge(p[1] == '1') : MODCFG_BAD_ARG; break;
+     default: break;
+   }
+   int n;
+diff --git a/STM32_BLE/App/module_config.c b/STM32_BLE/App/module_config.c
+index 76091ba..56e2073 100644
+--- a/STM32_BLE/App/module_config.c
++++ b/STM32_BLE/App/module_config.c
+@@ -38,7 +38,7 @@ typedef struct {
+   uint8_t  security;
+   uint8_t  name_len;
+   uint8_t  bonds_ok;          /* 0 = wipe bonds at next boot */
+-  uint8_t  rsv;
++  uint8_t  uart_off;          /* 0 = UART chat bridge on CON4 (default), 1 = UART left as stock debug output */
+   char     name[20];
+   uint32_t crc;
+ } ModCfg_t;                   /* 36 bytes = 9 words */
+@@ -93,6 +93,7 @@ const char *ModuleCfg_Name(void)     { return s_cfg.name; }
+ uint8_t     ModuleCfg_NameLen(void)  { return s_cfg.name_len; }
+ uint32_t    ModuleCfg_Pin(void)      { return s_cfg.pin; }
+ uint8_t     ModuleCfg_SecurityOn(void) { return s_cfg.security; }
++uint8_t     ModuleCfg_BridgeOn(void)   { return s_cfg.uart_off == 0; }
+ 
+ static void save(uint8_t reboot)
+ {
+@@ -138,12 +139,20 @@ ModCfg_Result_t ModuleCfg_SetSecurity(uint8_t on)
+   return MODCFG_OK;
+ }
+ 
++ModCfg_Result_t ModuleCfg_SetBridge(uint8_t on)
++{
++  if (s_sv != SV_IDLE) return MODCFG_BUSY;
++  s_cfg.uart_off = on ? 0 : 1;
++  save(1);                                         /* UART is set up at boot */
++  return MODCFG_OK;
++}
++
+ int ModuleCfg_Describe(char *out, int n)
+ {
+-  return snprintf(out, n, "CFG name=%s sec=%s pin=%s paired=%s",
++  return snprintf(out, n, "CFG name=%s sec=%s pin=%s paired=%s bridge=%s",
+                   s_cfg.name, s_cfg.security ? "on" : "off",
+                   s_cfg.pin == MODCFG_DEFAULT_PIN ? "default" : "custom",
+-                  s_authed ? "yes" : "no");
++                  s_authed ? "yes" : "no", s_cfg.uart_off ? "off" : "on");
+ }
+ 
+ uint8_t ModuleCfg_BuildAdvData(uint8_t *o, const uint8_t *bd)
+diff --git a/STM32_BLE/App/module_config.h b/STM32_BLE/App/module_config.h
+index 5907166..eaf0da2 100644
+--- a/STM32_BLE/App/module_config.h
++++ b/STM32_BLE/App/module_config.h
+@@ -42,6 +42,7 @@
+ #define MODCFG_CMD_SECURITY   0xC3
+ #define MODCFG_CMD_INFO       0xC4
+ #define MODCFG_CMD_UNLOCK     0xC5   /* + 6 ASCII digits: unlock this link with the code */
++#define MODCFG_CMD_BRIDGE     0xC6   /* + '1' bridge on / '0' off (UART back to stock debug); saved, reboot */
+ 
+ typedef enum { MODCFG_OK = 0, MODCFG_BAD_ARG, MODCFG_BUSY } ModCfg_Result_t;
+ 
+@@ -50,6 +51,8 @@ const char *ModuleCfg_Name(void);
+ uint8_t     ModuleCfg_NameLen(void);
+ uint32_t    ModuleCfg_Pin(void);
+ uint8_t     ModuleCfg_SecurityOn(void);
++uint8_t     ModuleCfg_BridgeOn(void);             /* UART chat bridge on CON4 enabled? */
++ModCfg_Result_t ModuleCfg_SetBridge(uint8_t on);
+ 
+ ModCfg_Result_t ModuleCfg_SetName(const uint8_t *name, uint16_t len);
+ ModCfg_Result_t ModuleCfg_SetPin(const uint8_t *digits, uint16_t len);
+diff --git a/STM32_BLE/App/uart_chat_bridge.c b/STM32_BLE/App/uart_chat_bridge.c
+index 23a6aec..71a3aee 100644
+--- a/STM32_BLE/App/uart_chat_bridge.c
++++ b/STM32_BLE/App/uart_chat_bridge.c
+@@ -13,7 +13,7 @@
+   *                         <=50-byte UTF-8-safe chunks (one chat message each)
+   *     //text              sends "/text" literally
+   *     /help /status /scan /list /link N /drop /debug on|off
+-  *     /info /name X /pin NNNNNN /security on|off   (Simian: saved, then reboot)
++  *     /info /name X /pin NNNNNN /security on|off /bridge on|off   (Simian: saved, then reboot)
+   *
+   *  module -> PC (one line each, CRLF):
+   *     RX> text            chat from the far module
+@@ -38,6 +38,7 @@
+ #include "dual_role_manager.h"
+ #include "uart_chat_bridge.h"
+ #include "module_config.h"
++#include "usart.h"
+ #include <string.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -134,6 +135,11 @@ static void out_fmt(const char *fmt, ...)
+  * prefixed "# " so they can never be mistaken for chat. */
+ int UartBridge_DebugPutchar(int ch)
+ {
++  if (!ModuleCfg_BridgeOn()) {                     /* bridge off: stock debug output */
++    uint8_t c = (uint8_t)ch;
++    HAL_UART_Transmit(&huart1, &c, 1, 10);
++    return ch;
++  }
+   if (!s_debug) { return ch; }
+   if (ch == '\r') { return ch; }
+   if (ch == '\n') { raw_puts("\r\n"); s_dbg_mid_line = 0; return ch; }
+@@ -145,6 +151,7 @@ int UartBridge_DebugPutchar(int ch)
+ /* ---------------------------------------------------------------- input */
+ void UartBridge_IRQHandler(void)
+ {
++  if (!ModuleCfg_BridgeOn()) return;
+   uint32_t isr = USART1->ISR;
+   if (isr & (USART_ISR_ORE | USART_ISR_FE | USART_ISR_NE))
+   {
+@@ -161,6 +168,7 @@ void UartBridge_IRQHandler(void)
+ 
+ void UartBridge_Init(void)
+ {
++  if (!ModuleCfg_BridgeOn()) return;               /* UART stays stock debug output */
+   s_head = s_tail = 0;
+   USART1->ICR = USART_ICR_ORECF | USART_ICR_FECF | USART_ICR_NECF;
+   USART1->CR1 |= USART_CR1_RXNEIE_RXFNEIE;
+@@ -174,17 +182,20 @@ void UartBridge_Init(void)
+ 
+ uint8_t UartBridge_LocalScanAllowed(void)
+ {
++  if (!ModuleCfg_BridgeOn()) return 0;
+   return s_local_scan_req;
+ }
+ 
+ /* ---------------------------------------------------------------- chat hooks */
+ void UartBridge_OnPeerChat(const uint8_t *data, uint16_t len)
+ {
++  if (!ModuleCfg_BridgeOn()) return;
+   out_line("RX> ", data, len);
+ }
+ 
+ void UartBridge_OnPhoneChat(const uint8_t *data, uint16_t len)
+ {
++  if (!ModuleCfg_BridgeOn()) return;
+   out_line("PH> ", data, len);
+ }
+ 
+@@ -346,11 +357,12 @@ static void handle_cmd(char *l)
+     out_fmt("# debug %s", s_debug ? "on" : "off");
+   }
+   else if (!strcmp(l, "/info"))                       { char b[80]; ModuleCfg_Describe(b, sizeof b); out_fmt("%s", b); }
+-  else if (!strcmp(l, "/name") || !strcmp(l, "/pin") || !strcmp(l, "/security"))
++  else if (!strcmp(l, "/name") || !strcmp(l, "/pin") || !strcmp(l, "/security") || !strcmp(l, "/bridge"))
+   {
+     ModCfg_Result_t r;
+     if (l[1] == 'n')      r = ModuleCfg_SetName((const uint8_t *)arg, (uint16_t)strlen(arg));
+     else if (l[1] == 'p') r = ModuleCfg_SetPin((const uint8_t *)arg, (uint16_t)strlen(arg));
++    else if ((!strcmp(arg, "on") || !strcmp(arg, "off")) && l[1] == 'b') r = ModuleCfg_SetBridge(arg[1] == 'n');
+     else if (!strcmp(arg, "on") || !strcmp(arg, "off")) r = ModuleCfg_SetSecurity(arg[1] == 'n');
+     else r = MODCFG_BAD_ARG;
+     if (r == MODCFG_OK)        out_fmt("CFG OK saved, rebooting");
+@@ -360,7 +372,7 @@ static void handle_cmd(char *l)
+   else if (!strcmp(l, "/help") || !strcmp(l, "/?"))
+   {
+     out_fmt("# /status  /scan  /list  /link N  /drop  /debug on|off  (//text sends /text)");
+-    out_fmt("# /info  /name X  /pin NNNNNN  /security on|off");
++    out_fmt("# /info  /name X  /pin NNNNNN  /security on|off  /bridge off (UART back to 9600 debug)");
+   }
+   else { out_fmt("ERR unknown command %s (try /help)", l); }
+ }
+@@ -516,6 +528,7 @@ static void watchers(void)
+ 
+ void UartBridge_Process(void)
+ {
++  if (!ModuleCfg_BridgeOn()) return;
+   if (s_overflow) { s_overflow = 0; out_fmt("ERR uart rx overflow"); }
+ 
+   while (s_out_len == 0u && s_tail != s_head)
 -- 
 2.56.1.windows.2
 

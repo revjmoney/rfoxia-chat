@@ -348,6 +348,7 @@
     <div class="row"><span class="kv">Name</span><input id="modName" maxlength="16" placeholder="1-16 characters" style="background:#05080a;color:var(--fg);border:1px solid #2a3d45;font:inherit;padding:3px;width:150px"> <button id="btnModName">Save name</button></div>
     <div class="row"><span class="kv">Pairing code</span><input id="modPin" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="6 digits" style="background:#05080a;color:var(--fg);border:1px solid #2a3d45;font:inherit;padding:3px;width:90px"> <button id="btnModPin">Save code</button></div>
     <div class="row"><span class="kv">Code pairing</span><button id="btnSecOn">On</button> <button id="btnSecOff">Off</button> <button id="btnModInfo">Read settings</button></div>
+    <div class="row"><span class="kv">Serial bridge (CON4)</span><button id="btnBridgeOn">On</button> <button id="btnBridgeOff">Off</button></div>
     <div class="kv">Module: <b id="modInfo">not read yet</b></div>
     <div class="note">Needs the Simian firmware patch on the module. Default code: <b>696969</b>. With the code on, this page sends the code right after connecting. A wrong code, or none within 30 s, and the module drops the link; the page then asks for the code. No Bluetooth pairing in Windows or Android settings is needed. Saving restarts the module (about 1 s) and this page reconnects by itself.</div>
     <h2>VOICE</h2>
@@ -411,7 +412,7 @@ const UUID = {
   voiceNotify:"0000abd2-0000-1000-8000-00805f9b34fb",
 };
 const VOICE_CH_MAX = 244;       // voice_server.h VOICE_MAX_PACKET
-const CFG_CMD = { NAME:0xC1, PIN:0xC2, SEC:0xC3, INFO:0xC4, UNLOCK:0xC5 };   // module_config.h
+const CFG_CMD = { NAME:0xC1, PIN:0xC2, SEC:0xC3, INFO:0xC4, UNLOCK:0xC5, BRIDGE:0xC6 };   // module_config.h
 const modCode = { get(){ return localStorage.getItem("simianCode") || "696969"; }, set(v){ localStorage.setItem("simianCode", v); } };
 /* Sensor service 0020bc9a characteristics (sensor_server.c:103-111), all READ + NOTIFY. */
 const SENSORS = [
@@ -1194,19 +1195,19 @@ function onCfgReply(t){
   }
   if (/^CFG OK/.test(t)) { logMsg("sys", "Module saved the setting and is restarting. Reconnecting..."); $("modInfo").textContent = "restarting"; return; }
   if (/^CFG ERR/.test(t)) { logMsg("err", "Module refused: " + t.slice(8)); return; }
-  const m = /name=(.*) sec=(\w+) pin=(\w+) paired=(\w+)/.exec(t);
-  $("modInfo").textContent = m ? (m[1] + ", code pairing " + m[2] + ", code " + (m[3] === "default" ? "default (696969)" : "custom") + (isSerial() ? "" : ", this link " + (m[4] === "yes" ? "unlocked" : "locked"))) : t;
+  const m = /name=(.*) sec=(\w+) pin=(\w+) paired=(\w+)(?: bridge=(\w+))?/.exec(t);
+  $("modInfo").textContent = m ? (m[1] + ", code pairing " + m[2] + ", code " + (m[3] === "default" ? "default (696969)" : "custom") + (isSerial() ? "" : ", this link " + (m[4] === "yes" ? "unlocked" : "locked")) + (m[5] ? ", serial bridge " + m[5] : "")) : t;
   if (m && !$("modName").value) $("modName").value = m[1];
 }
 async function cfgSend(kind, arg){
   if (!S.connected) { logMsg("err", "Connect to the module first."); return; }
   if (isSerial()) {
-    const line = kind === "name" ? "/name " + arg : kind === "pin" ? "/pin " + arg : kind === "sec" ? "/security " + (arg ? "on" : "off") : "/info";
+    const line = kind === "name" ? "/name " + arg : kind === "pin" ? "/pin " + arg : kind === "sec" ? "/security " + (arg ? "on" : "off") : kind === "bridge" ? "/bridge " + (arg ? "on" : "off") : "/info";
     return serWriteLine(line, "SERIAL " + line.split(" ")[0]).catch(e => logMsg("err", e.message));
   }
   if (!S.chState) { logMsg("err", "This module has no scan/link service, so it can't take settings."); return; }
-  const body = kind === "name" || kind === "pin" ? enc.encode(arg) : kind === "sec" ? new Uint8Array([arg ? 0x31 : 0x30]) : new Uint8Array(0);
-  const code = { name:CFG_CMD.NAME, pin:CFG_CMD.PIN, sec:CFG_CMD.SEC, info:CFG_CMD.INFO }[kind];
+  const body = kind === "name" || kind === "pin" ? enc.encode(arg) : (kind === "sec" || kind === "bridge") ? new Uint8Array([arg ? 0x31 : 0x30]) : new Uint8Array(0);
+  const code = { name:CFG_CMD.NAME, pin:CFG_CMD.PIN, sec:CFG_CMD.SEC, info:CFG_CMD.INFO, bridge:CFG_CMD.BRIDGE }[kind];
   const u = new Uint8Array(1 + body.length); u[0] = code; u.set(body, 1);
   try { await writeChar(S.chState, u, "B_STATE config " + kind); }
   catch(e){ logMsg("err", "Setting not sent: " + e.message); return; }
@@ -1226,6 +1227,8 @@ $("btnModPin").onclick = () => {
   $("modPin").value = ""; cfgSend("pin", v);
 };
 $("btnSecOn").onclick  = () => { if (confirm("Turn code pairing ON? Phones and PCs must pair again with the code.")) cfgSend("sec", true); };
+$("btnBridgeOn").onclick  = () => { if (confirm("Turn the serial bridge ON? CON4 becomes a 115200-baud chat port for a PC. The module restarts.")) cfgSend("bridge", true); };
+$("btnBridgeOff").onclick = () => { if (confirm("Turn the serial bridge OFF? CON4 goes back to stock 9600-baud debug output (for example to free it for a GPS receiver). The module restarts.")) cfgSend("bridge", false); };
 $("btnSecOff").onclick = () => { if (confirm("Turn code pairing OFF? Anyone nearby could then connect to this module and read or send messages.")) cfgSend("sec", false); };
 $("btnModInfo").onclick = () => { $("modInfo").textContent = "not read yet"; cfgSend("info"); };
 $("btnTeleClear").onclick = () => { if (!confirm("Clear all " + TELE.rows.length + " telemetry log rows in this browser?")) return;
