@@ -25,7 +25,7 @@ Open the live page, pick Bluetooth or Serial at the top, and connect. Web Blueto
 
 [firmware/](firmware/) holds a modified build of the upstream RFOXiA firmware (V2.5, Apache 2.0) that turns the module's UART into a chat link: 115200 baud on USART1, PB14 RX and PB15 TX on CON4. It includes the bridge images, a stock image for going back, the source patch, a build script and a terminal chat client. See [firmware/README.md](firmware/README.md) for what changed, how to build, how to flash with an ST-Link, and how to restore stock.
 
-No warranty. Flash at your own risk. Not yet tested on hardware.
+No warranty. Flash at your own risk. Tested only on my own hardware.
 
 ## Wiring
 
