@@ -7,6 +7,8 @@
 <title>Simian MultiNav+ by Rev. J. Money / JMSCNC</title>
 <meta name="description" content="Simian MultiNav+: chat, voice, GPS tracking and range testing for RFOXiA MultiNav Pro+ long-range BLE modules, in the browser. By Rev. J. Money / JMSCNC.">
 <meta name="theme-color" content="#07090b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
   :root { --bg:#07090b; --panel:#0d1216; --line:#1d2a30; --fg:#c8e6d0; --dim:#6f8a7a;
           --acc:#39ff88; --amber:#ffb638; --red:#ff4d5e; --cyan:#3fd8ff; --me:#163024; }
@@ -361,6 +363,7 @@
     <div class="kv">Voice: <b id="voiceStatus">idle</b></div>
     <div class="note">Push-to-talk records Opus in the browser and sends it as binary frames: over the module's voice channel (up to 244 bytes) when it runs the Simian firmware patch, otherwise through the chat channel. Bluetooth mode only. The far end needs this page too; the official RFOXiA app does not understand the frames.</div>
     <div class="note">Mode (Bluetooth or Serial) and baud rate are in the header. Settings are kept in this browser.</div>
+    <div class="row" id="installRow" style="display:none"><button id="btnInstall">⬇ Install app</button> <span class="note">Adds Simian MultiNav+ to your apps as its own window. Works offline after the first visit.</span></div>
   </section>
 
   <section class="tab chat" id="tab-chat">
@@ -1363,6 +1366,10 @@ function alertIncoming(kind, text){
 }
 const PAGE_TITLE = document.title;
 document.addEventListener("visibilitychange", () => { if (!document.hidden) document.title = PAGE_TITLE; });
+let INSTALL_EV = null;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); INSTALL_EV = e; $("installRow").style.display = ""; });
+addEventListener("appinstalled", () => { INSTALL_EV = null; $("installRow").style.display = "none"; logMsg("sys", "Installed. Simian MultiNav+ is now in your apps."); });
+$("btnInstall").onclick = async () => { if (!INSTALL_EV) return; INSTALL_EV.prompt(); await INSTALL_EV.userChoice.catch(() => {}); INSTALL_EV = null; $("installRow").style.display = "none"; };
 if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol))
   navigator.serviceWorker.register("sw.js").catch(e => raw("er", "service worker " + e.message));
 

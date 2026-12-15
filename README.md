@@ -13,7 +13,7 @@ Chat, GPS tracking, push-to-talk voice and control for **RFOXiA MultiNav Pro+** 
 
 | What | Where |
 |---|---|
-| Live web page (PC and Android Chrome) | https://revjmoney.github.io/rfoxia-chat/ |
+| Live web page (PC and Android Chrome). Install it as an app: Chrome or Edge → Install, or Settings → Install app | https://revjmoney.github.io/rfoxia-chat/ |
 | Page, docs, case and ready-built downloads | https://github.com/revjmoney/rfoxia-chat |
 | Android app and firmware downloads | https://github.com/revjmoney/rfoxia-chat/releases/latest |
 | Full firmware source | https://github.com/revjmoney/simian-multinav-firmware |
