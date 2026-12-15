@@ -1,8 +1,8 @@
-From 1f9719acaab28e909af7d79e9a386994cb083a08 Mon Sep 17 00:00:00 2001
+From 20e4f952a3619455ca3a1a902a989fcc331a2635 Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 01:39:51 -0500
-Subject: [PATCH 1/9] Simian: voice relay service, module name/PIN config, PIN
- pairing gate
+Subject: [PATCH 01/11] Simian: voice relay service, module name/PIN config,
+ PIN pairing gate
 
 ---
  Core/Inc/app_conf.h                    |  10 +-
@@ -992,10 +992,10 @@ index 0000000..617fe41
 -- 
 2.56.1.windows.2
 
-From b61f8475d32dbc1c7bcb1c7d79afc263e2b4e962 Mon Sep 17 00:00:00 2001
+From 550f067d947481d79f3b4a672632d5cd98953cbc Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 02:11:19 -0500
-Subject: [PATCH 2/9] Simian: pairing debug record (g_simian_dbg)
+Subject: [PATCH 02/11] Simian: pairing debug record (g_simian_dbg)
 
 ---
  STM32_BLE/App/module_config.c | 17 +++++++++++++++--
@@ -1056,10 +1056,10 @@ index 876abfb..e7004aa 100644
 -- 
 2.56.1.windows.2
 
-From 610dbf99aa49d501e29f7ba9750cab076c4878be Mon Sep 17 00:00:00 2001
+From 16e0a2c71dd31d5b8aa470ded0ee36cd93019424 Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 02:13:40 -0500
-Subject: [PATCH 3/9] Simian: check security level after encryption from the
+Subject: [PATCH 03/11] Simian: check security level after encryption from the
  main loop (stack updates it late)
 
 ---
@@ -1124,14 +1124,13 @@ index e7004aa..a261c41 100644
 -- 
 2.56.1.windows.2
 
-From 186bd08274d3f313913d7d767c0abbe3c8a4077b Mon Sep 17 00:00:00 2001
+From 3a5fe020193da26f922bcc241f43f949dbefb67c Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 02:18:16 -0500
-Subject: [PATCH 4/9] Simian: app-level unlock (0xC5 + code) instead of OS
+Subject: [PATCH 04/11] Simian: app-level unlock (0xC5 + code) instead of OS
  pairing
 
 Web Bluetooth on Windows never answers the Security Request, so links were dropped after 30 s. The page now sends the code after connecting; a wrong code drops the link at once.
-
 ---
  STM32_BLE/App/bconnection_server_app.c |  9 ++++++---
  STM32_BLE/App/module_config.c          | 26 ++++++++++++++++++++------
@@ -1233,14 +1232,13 @@ index 0581a78..064f624 100644
 -- 
 2.56.1.windows.2
 
-From b4fa7a6ecd183f9414c58864dad9d527a20e132e Mon Sep 17 00:00:00 2001
+From 1a7c9d1fac5b955a5a5ef89c4c18262713b29110 Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 02:32:31 -0500
-Subject: [PATCH 5/9] License Simian additions under PolyForm Noncommercial
+Subject: [PATCH 05/11] License Simian additions under PolyForm Noncommercial
  1.0.0
 
 Upstream RFOXiA code stays Apache 2.0.
-
 ---
  LICENSE-SIMIAN.md                | 75 ++++++++++++++++++++++++++++++++
  NOTICE-SIMIAN.md                 | 27 ++++++++++++
@@ -1438,10 +1436,10 @@ index 617fe41..0cb960c 100644
 -- 
 2.56.1.windows.2
 
-From ff1a5b9f0d31b5cb5814daa68a03caea2902ec6d Mon Sep 17 00:00:00 2001
+From ea6eae935bcc32d8caf076ca43ec8330c4221835 Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 02:35:15 -0500
-Subject: [PATCH 6/9] NOTICE: free evaluation license for RFOXiA
+Subject: [PATCH 06/11] NOTICE: free evaluation license for RFOXiA
 
 ---
  NOTICE-SIMIAN.md | 4 ++++
@@ -1465,14 +1463,13 @@ index 248c97a..6646dbc 100644
 -- 
 2.56.1.windows.2
 
-From 63c7d4dc6693a2bddae615bcdb5645900a428f65 Mon Sep 17 00:00:00 2001
+From 18a6bbe44c64655c9d2a80f97c2e38f465073718 Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 03:03:29 -0500
-Subject: [PATCH 7/9] Simian: one firmware; UART bridge on/off is a saved
+Subject: [PATCH 07/11] Simian: one firmware; UART bridge on/off is a saved
  setting (0xC6, /bridge)
 
 Bridge on (default): CON4 is the 115200 chat port. Off: UART back to stock 9600 debug output. Settings load before the UART starts.
-
 ---
  Core/Src/main.c                        |  1 +
  Core/Src/usart.c                       |  4 +++-
@@ -1706,10 +1703,10 @@ index 23a6aec..71a3aee 100644
 -- 
 2.56.1.windows.2
 
-From f3711b268cb62ac39ed48cd60dea01f5ba30f6aa Mon Sep 17 00:00:00 2001
+From 14134607a6e5a60b09b11edbd7e7e0bac6f06017 Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 03:27:06 -0500
-Subject: [PATCH 8/9] Simian: optional SSD1306 OLED status screen on CON3
+Subject: [PATCH 08/11] Simian: optional SSD1306 OLED status screen on CON3
  (I2C2)
 
 ---
@@ -2002,10 +1999,10 @@ index 0000000..6e3a62e
 -- 
 2.56.1.windows.2
 
-From f42b692e5b5d9244058e4a218c4efe57d1cac49c Mon Sep 17 00:00:00 2001
+From f0c77323cbccb7b53462d5aeb0a7bd42caa6fac1 Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 03:40:10 -0500
-Subject: [PATCH 9/9] Simian: breathing status LED on PB8 with traffic blink;
+Subject: [PATCH 09/11] Simian: breathing status LED on PB8 with traffic blink;
  saved on/off (0xC7, /led)
 
 ---
@@ -2303,6 +2300,107 @@ index fd37e90..3dc19d5 100644
  
    if (from == ctx->phone_conn_handle) {
      s_stats.from_phone++;
+-- 
+2.56.1.windows.2
+
+From f6e7faece7302bf24b2a0d50e856284bc370095a Mon Sep 17 00:00:00 2001
+From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 05:09:32 -0500
+Subject: [PATCH 10/11] Add README-SIMIAN.md
+
+---
+ README-SIMIAN.md | 34 ++++++++++++++++++++++++++++++++++
+ 1 file changed, 34 insertions(+)
+ create mode 100644 README-SIMIAN.md
+
+diff --git a/README-SIMIAN.md b/README-SIMIAN.md
+new file mode 100644
+index 0000000..930e7b2
+--- /dev/null
++++ b/README-SIMIAN.md
+@@ -0,0 +1,34 @@
++# Simian MultiNav+ firmware
++
++Simian MultiNav+ by Rev. J. Money / JMSCNC: a fork of RFOXiA's MultiNav Pro+ BLE module firmware
++(STM32WB07, upstream V2.5) with:
++
++- **Voice relay:** a dedicated GATT service (0000ABD0, up to 244 bytes per packet) carried between the two modules.
++- **Module name and access code:** set over Bluetooth (`0xC1`..`0xC7` on the B_STATE characteristic) or serial. A phone or PC must send the code (default 696969) before the module accepts anything from it.
++- **UART chat bridge:** 115200 baud on CON4 (PB14/PB15), saved on/off switch.
++- **Optional 0.96" OLED status screen** (SSD1306 on CON3, I2C2).
++- **Optional breathing status LED** on PB8 (CON3 EXTI8) that blinks on traffic.
++
++The web page, Android app downloads, ready-built hex files and wiring notes are at
++https://github.com/revjmoney/rfoxia-chat. The Simian changes are in the commits on top of RFOXiA's
++history; the new files are under `STM32_BLE/App/` (`module_config.*`, `voice_server.*`,
++`uart_chat_bridge.*`, `oled_status.*`, `status_led.*`).
++
++## Building
++
++Open the project in STM32CubeIDE and build, or build from the command line with Arm GNU Toolchain 13.3
++(`arm-none-eabi-gcc`) using the same sources, include paths and linker script (`STM32WB07CCVX_FLASH.ld`)
++as the `.cproject`. Flash with an ST-Link:
++
++```
++STM32_Programmer_CLI -c port=SWD -w firmware.hex -v -rst
++```
++
++## License
++
++- RFOXiA's and ST's code keeps its own licenses (see [LICENSE](LICENSE) and the headers in each file).
++- The Simian additions are under the PolyForm Noncommercial License 1.0.0 (see
++  [LICENSE-SIMIAN.md](LICENSE-SIMIAN.md) and [NOTICE-SIMIAN.md](NOTICE-SIMIAN.md)). Commercial use of
++  them needs a written license from Rev. J. Money / JMSCNC.
++
++Independent community project, not made or endorsed by RFOXiA. No warranty; flash at your own risk.
+-- 
+2.56.1.windows.2
+
+From 2101b3138969ba9a1b4a83cfb1245d739e530b6a Mon Sep 17 00:00:00 2001
+From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 05:13:12 -0500
+Subject: [PATCH 11/11] README-SIMIAN: links, support, credits
+
+---
+ README-SIMIAN.md | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+
+diff --git a/README-SIMIAN.md b/README-SIMIAN.md
+index 930e7b2..daeb0ab 100644
+--- a/README-SIMIAN.md
++++ b/README-SIMIAN.md
+@@ -24,6 +24,31 @@ as the `.cproject`. Flash with an ST-Link:
+ STM32_Programmer_CLI -c port=SWD -w firmware.hex -v -rst
+ ```
+ 
++## Links
++
++| What | Where |
++|---|---|
++| Live web page (PC and Android Chrome) | https://revjmoney.github.io/rfoxia-chat/ |
++| Page, docs, case and ready-built downloads | https://github.com/revjmoney/rfoxia-chat |
++| Android app and firmware downloads | https://github.com/revjmoney/rfoxia-chat/releases/latest |
++| Full firmware source | https://github.com/revjmoney/simian-multinav-firmware |
++| Upstream RFOXiA firmware | https://github.com/RFOXiA/MultiNav-Pro-Long-Range-BLE-Module-Firmware-STM32WB07 |
++| RFOXiA | https://rfoxia.com/ |
++
++## Support
++
++If this tool is useful, you can support the work:
++
++[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-revjmoney-FFB638?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/revjmoney)
++
++- Buy Me a Coffee: https://buymeacoffee.com/revjmoney
++- Patreon: https://www.patreon.com/cw/jmscnc
++- Cash App: https://cash.app/$jms843
++
++## Credits
++
++By Rev. J. Money / JMSCNC. Based on RFOXiA's MultiNav Pro+ firmware and hardware.
++
+ ## License
+ 
+ - RFOXiA's and ST's code keeps its own licenses (see [LICENSE](LICENSE) and the headers in each file).
 -- 
 2.56.1.windows.2
 
