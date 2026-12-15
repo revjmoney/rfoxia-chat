@@ -23,7 +23,7 @@ Open the live page, pick Bluetooth or Serial at the top, and connect. Web Blueto
 
 ## Serial bridge firmware
 
-[firmware/](firmware/) holds a modified build of the upstream RFOXiA firmware (V2.5, Apache 2.0) that turns the module's UART into a chat link: 115200 baud on USART1, PB14 RX and PB15 TX on CON4. It includes the bridge images, a stock image for going back, the source patch, a build script and a terminal chat client. See [firmware/README.md](firmware/README.md) for what changed, how to build, how to flash with an ST-Link, and how to restore stock.
+[firmware/](firmware/) holds a modified build of the upstream RFOXiA firmware (V2.5, Apache 2.0; our changes are PolyForm Noncommercial) that turns the module's UART into a chat link: 115200 baud on USART1, PB14 RX and PB15 TX on CON4. It includes the bridge images, a stock image for going back, the source patch, a build script and a terminal chat client. See [firmware/README.md](firmware/README.md) for what changed, how to build, how to flash with an ST-Link, and how to restore stock.
 
 No warranty. Flash at your own risk. Tested only on my own hardware.
 
@@ -54,4 +54,4 @@ This is an independent community tool, not made or endorsed by RFOXiA.
 
 ## License
 
-The chat page is Copyright 2026 Rev. J. Money / JMSCNC. Firmware files are derived from upstream RFOXiA firmware and stay under the Apache License 2.0, see [LICENSE](LICENSE).
+Copyright (c) 2026 Rev. J. Money / JMSCNC. The page, app, firmware patches and docs are licensed under the **PolyForm Noncommercial License 1.0.0**, see [LICENSE](LICENSE). Noncommercial use is free. **Commercial use, including selling or bundling it, needs a separate license from Rev. J. Money / JMSCNC**: ask via [jmscnc.com](https://jmscnc.com). The upstream RFOXiA firmware the patches apply to stays Apache 2.0; see [NOTICE.md](NOTICE.md).
