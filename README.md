@@ -1,4 +1,9 @@
-# RFOXiA Chat
+<p align="center"><img src="jmscnc-logo.png" alt="JMSCNC monkey logo" width="72"></p>
+
+# RFOXiA Chat & Control by JMSCNC
+
+Made by Rev. J. Money / JMSCNC: [jmscnc.com](https://jmscnc.com) | [X @StunGod](https://x.com/StunGod) | [GitHub](https://github.com/revjmoney) | [Source repo](https://github.com/revjmoney/rfoxia-chat)
+
 
 Browser chat and control tools for RFOXiA MultiNav Pro+ long-range BLE modules, plus a serial bridge firmware mod that lets a desktop without Bluetooth chat through a module over a USB-serial adapter.
 
@@ -26,6 +31,27 @@ No warranty. Flash at your own risk. Not yet tested on hardware.
 
 [WIRING.md](WIRING.md) shows how to wire a USB-serial adapter to the module, with a [diagram](wiring-diagram.svg). It includes the power warning: the 3.3V pins of most USB-serial adapters are too weak for transmit peaks of about 100 mA or more, so use a proper 3.3V supply.
 
+## Support
+
+If this tool is useful, you can support the work:
+
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-revjmoney-FFB638?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/revjmoney)
+
+- Buy Me a Coffee: https://buymeacoffee.com/revjmoney
+- Patreon: https://www.patreon.com/cw/jmscnc
+- Cash App: https://cash.app/$jms843
+
+## Powered by RFOXiA
+
+This tool works with RFOXiA MultiNav Pro+ modules and their firmware.
+
+- RFOXiA: https://rfoxia.com
+- RFOXiA Club: https://club.rfoxia.com
+- DevHub: https://rfoxia.com/devhub/
+- Firmware source: https://github.com/RFOXiA/MultiNav-Pro-Long-Range-BLE-Module-Firmware-STM32WB07
+
+This is an independent community tool, not made or endorsed by RFOXiA.
+
 ## License
 
-Firmware files are derived from upstream RFOXiA firmware under the Apache License 2.0, see [LICENSE](LICENSE).
+The chat page is Copyright 2026 Rev. J. Money / JMSCNC. Firmware files are derived from upstream RFOXiA firmware and stay under the Apache License 2.0, see [LICENSE](LICENSE).
