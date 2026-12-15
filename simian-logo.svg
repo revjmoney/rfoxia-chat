@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Simian MultiNav+ logo">
+  <!-- Simian MultiNav+ logo: two baby Yagis with laser beams. Copyright (c) 2026 Rev. J. Money / JMSCNC. PolyForm Noncommercial 1.0.0. -->
+  <path d="M50 4 L90 27 L90 73 L50 96 L10 73 L10 27 Z" fill="#0b1418" stroke="#39ff88" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M37 46 H63" stroke="#ff4d5e" stroke-opacity="0.22" stroke-width="9" stroke-linecap="round"/>
+  <path d="M37 43 H45 M48 43 H54" stroke="#39ff88" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M63 49 H55 M52 49 H46" stroke="#ffb638" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M38 46 H62" stroke="#ff4d5e" stroke-width="2" stroke-linecap="round"/>
+  <path d="M24 46 V68 M19 68 H29" stroke="#6f8a7a" stroke-width="3" stroke-linecap="round"/>
+  <path d="M76 46 V68 M71 68 H81" stroke="#6f8a7a" stroke-width="3" stroke-linecap="round"/>
+  <path d="M15 46 H33 M16 37 V55 M22 39 V53 M28 41 V51 M33 42.5 V49.5" stroke="#39ff88" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M67 46 H85 M84 37 V55 M78 39 V53 M72 41 V51 M67 42.5 V49.5" stroke="#ffb638" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
