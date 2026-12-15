@@ -7,7 +7,18 @@ Made by Rev. J. Money / JMSCNC: [jmscnc.com](https://jmscnc.com) | [X @StunGod](
 Chat, GPS tracking, push-to-talk voice and control for **RFOXiA MultiNav Pro+** long-range BLE modules. It runs in Chrome on PC and Android, and as an Android app. It talks to a module over Bluetooth, or over USB serial through a module running the UART bridge firmware.
 
 - **Live page:** https://revjmoney.github.io/rfoxia-chat/
-- **Android app and firmware downloads:** [Releases](https://github.com/revjmoney/rfoxia-chat/releases/latest) (current version **v1.69.001**)
+- **Android app and firmware downloads:** [Releases](https://github.com/revjmoney/rfoxia-chat/releases/latest) (current version **v1.69.002**)
+
+## Links
+
+| What | Where |
+|---|---|
+| Live web page (PC and Android Chrome) | https://revjmoney.github.io/rfoxia-chat/ |
+| Page, docs, case and ready-built downloads | https://github.com/revjmoney/rfoxia-chat |
+| Android app and firmware downloads | https://github.com/revjmoney/rfoxia-chat/releases/latest |
+| Full firmware source | https://github.com/revjmoney/simian-multinav-firmware |
+| Upstream RFOXiA firmware | https://github.com/RFOXiA/MultiNav-Pro-Long-Range-BLE-Module-Firmware-STM32WB07 |
+| RFOXiA | https://rfoxia.com/ |
 
 ## Screenshots
 
@@ -55,7 +66,7 @@ Modules running Simian firmware only accept a phone or PC that knows the module'
 
 [firmware/](firmware/) holds builds and patches of the upstream RFOXiA firmware (V2.5):
 
-- **Simian firmware v1.69.001:** one file with the voice relay channel (up to 244 bytes per packet), a changeable module name, the access code, and the UART chat bridge. It's attached to each [release](https://github.com/revjmoney/rfoxia-chat/releases/latest).
+- **Simian firmware v1.69.002:** one file with the voice relay channel (up to 244 bytes per packet), a changeable module name, the access code, the UART chat bridge, an optional 0.96" OLED status screen and an optional breathing status LED. It's attached to each [release](https://github.com/revjmoney/rfoxia-chat/releases/latest).
 - **UART chat bridge:** 115200 baud on USART1, PB14 RX and PB15 TX on CON4, for a PC without Bluetooth through a USB-serial adapter. On by default; switch it off on the Settings tab to free CON4 (for example for a GPS receiver).
 
 See [firmware/README.md](firmware/README.md) for how to build, how to flash with an ST-Link, and how to go back to stock.
@@ -65,6 +76,12 @@ No warranty. Flash at your own risk. Tested only on my own hardware.
 ## Wiring
 
 [WIRING.md](WIRING.md) shows how to wire a USB-serial adapter (an FT232RL set to 3.3 V works well) to the module, with a [diagram](wiring-diagram.svg). It includes the power warning: the 3.3 V pins of most USB-serial adapters are too weak for transmit peaks of about 100 mA or more, so use a proper 3.3 V supply.
+
+## Case
+
+[case/](case/) has a 3D-printable snap-together case: base, lid and a snap-in cover for the programming port. It prints in one color with no supports (base floor down, lid and cover face down). Only two holes: the SMA antenna and the ST-Link programming port. Inside: a bay for a 1S LiPo under the board and mounting pegs for the 0.96" OLED behind a window in the lid. Open it with a flathead or knife tip in the notch on either side. Edit [simian-case.scad](case/simian-case.scad) in OpenSCAD; the connector positions marked `CHECK` are from photos, so measure your board first. Outside: 48.8 x 56.8 x 32 mm.
+
+![Case preview](docs/screenshots/case-preview.png)
 
 ## Support
 
@@ -86,6 +103,10 @@ This tool works with RFOXiA MultiNav Pro+ modules and their firmware.
 - Firmware source: https://github.com/RFOXiA/MultiNav-Pro-Long-Range-BLE-Module-Firmware-STM32WB07
 
 This is an independent community tool, not made or endorsed by RFOXiA.
+
+## Credits
+
+By Rev. J. Money / JMSCNC. Based on RFOXiA's MultiNav Pro+ firmware and hardware.
 
 ## License
 

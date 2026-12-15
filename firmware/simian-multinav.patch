@@ -1,7 +1,7 @@
 From 1f9719acaab28e909af7d79e9a386994cb083a08 Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 01:39:51 -0500
-Subject: [PATCH 1/7] Simian: voice relay service, module name/PIN config, PIN
+Subject: [PATCH 1/9] Simian: voice relay service, module name/PIN config, PIN
  pairing gate
 
 ---
@@ -995,7 +995,7 @@ index 0000000..617fe41
 From b61f8475d32dbc1c7bcb1c7d79afc263e2b4e962 Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 02:11:19 -0500
-Subject: [PATCH 2/7] Simian: pairing debug record (g_simian_dbg)
+Subject: [PATCH 2/9] Simian: pairing debug record (g_simian_dbg)
 
 ---
  STM32_BLE/App/module_config.c | 17 +++++++++++++++--
@@ -1059,7 +1059,7 @@ index 876abfb..e7004aa 100644
 From 610dbf99aa49d501e29f7ba9750cab076c4878be Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 02:13:40 -0500
-Subject: [PATCH 3/7] Simian: check security level after encryption from the
+Subject: [PATCH 3/9] Simian: check security level after encryption from the
  main loop (stack updates it late)
 
 ---
@@ -1127,7 +1127,7 @@ index e7004aa..a261c41 100644
 From 186bd08274d3f313913d7d767c0abbe3c8a4077b Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 02:18:16 -0500
-Subject: [PATCH 4/7] Simian: app-level unlock (0xC5 + code) instead of OS
+Subject: [PATCH 4/9] Simian: app-level unlock (0xC5 + code) instead of OS
  pairing
 
 Web Bluetooth on Windows never answers the Security Request, so links were dropped after 30 s. The page now sends the code after connecting; a wrong code drops the link at once.
@@ -1236,7 +1236,7 @@ index 0581a78..064f624 100644
 From b4fa7a6ecd183f9414c58864dad9d527a20e132e Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 02:32:31 -0500
-Subject: [PATCH 5/7] License Simian additions under PolyForm Noncommercial
+Subject: [PATCH 5/9] License Simian additions under PolyForm Noncommercial
  1.0.0
 
 Upstream RFOXiA code stays Apache 2.0.
@@ -1441,7 +1441,7 @@ index 617fe41..0cb960c 100644
 From ff1a5b9f0d31b5cb5814daa68a03caea2902ec6d Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 02:35:15 -0500
-Subject: [PATCH 6/7] NOTICE: free evaluation license for RFOXiA
+Subject: [PATCH 6/9] NOTICE: free evaluation license for RFOXiA
 
 ---
  NOTICE-SIMIAN.md | 4 ++++
@@ -1468,7 +1468,7 @@ index 248c97a..6646dbc 100644
 From 63c7d4dc6693a2bddae615bcdb5645900a428f65 Mon Sep 17 00:00:00 2001
 From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
 Date: Tue, 15 Dec 2026 03:03:29 -0500
-Subject: [PATCH 7/7] Simian: one firmware; UART bridge on/off is a saved
+Subject: [PATCH 7/9] Simian: one firmware; UART bridge on/off is a saved
  setting (0xC6, /bridge)
 
 Bridge on (default): CON4 is the 115200 chat port. Off: UART back to stock 9600 debug output. Settings load before the UART starts.
@@ -1703,6 +1703,606 @@ index 23a6aec..71a3aee 100644
    if (s_overflow) { s_overflow = 0; out_fmt("ERR uart rx overflow"); }
  
    while (s_out_len == 0u && s_tail != s_head)
+-- 
+2.56.1.windows.2
+
+From f3711b268cb62ac39ed48cd60dea01f5ba30f6aa Mon Sep 17 00:00:00 2001
+From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 03:27:06 -0500
+Subject: [PATCH 8/9] Simian: optional SSD1306 OLED status screen on CON3
+ (I2C2)
+
+---
+ Core/Src/main.c                 |   3 +
+ STM32_BLE/App/chat_server_app.c |   3 +
+ STM32_BLE/App/gatt_client_app.c |   2 +
+ STM32_BLE/App/oled_status.c     | 172 ++++++++++++++++++++++++++++++++
+ STM32_BLE/App/oled_status.h     |  17 ++++
+ 5 files changed, 197 insertions(+)
+ create mode 100644 STM32_BLE/App/oled_status.c
+ create mode 100644 STM32_BLE/App/oled_status.h
+
+diff --git a/Core/Src/main.c b/Core/Src/main.c
+index b057d06..c6d57b3 100644
+--- a/Core/Src/main.c
++++ b/Core/Src/main.c
+@@ -55,6 +55,7 @@
+ /* Dual Role Manager & BLE Includes */
+ #include "dual_role_manager.h"
+ #include "uart_chat_bridge.h"
++#include "oled_status.h"
+ #include "ble.h"
+ #include "gap_profile.h"
+ #include "sensor_server_app.h"  /* For sensor availability tracking */
+@@ -441,6 +442,7 @@ int main(void)
+   }
+   
+   printf("=== END IMU INITIALIZATION ===\r\n\r\n");
++  Oled_Init();   /* Simian: optional SSD1306 on CON3 */
+   /* ===== END IMU INITIALIZATION ===== */
+   
+   /* ===== START AUTONOMOUS DMA SCHEDULER - DISABLED ===== */
+@@ -463,6 +465,7 @@ int main(void)
+     /* USER CODE END WHILE */
+     MX_APPE_Process();
+     ModuleCfg_Process();   /* Simian: config save/reboot, phone PIN-pairing gate */
++    Oled_Process();        /* Simian: status screen, one page per pass */
+ 
+     /* USER CODE BEGIN 3 */
+ #if (CFG_UART_CHAT_BRIDGE != 0)
+diff --git a/STM32_BLE/App/chat_server_app.c b/STM32_BLE/App/chat_server_app.c
+index 0f2f5a4..c98ef21 100644
+--- a/STM32_BLE/App/chat_server_app.c
++++ b/STM32_BLE/App/chat_server_app.c
+@@ -29,6 +29,7 @@
+ #include "gatt_client_app.h"
+ #include "stm32_seq.h"
+ #include "uart_chat_bridge.h"
++#include "oled_status.h"
+ #include "module_config.h"
+ 
+ /* Private includes ----------------------------------------------------------*/
+@@ -92,6 +93,7 @@ void CHAT_SERVER_Notification(CHAT_SERVER_NotificationEvt_t *p_Notification)
+           if(dual_ctx != NULL && dual_ctx->peer_connected && sender_handle == dual_ctx->peer_conn_handle)
+           {
+             UartBridge_OnPeerChat(g_message_buffer, g_message_length);
++            Oled_OnChat(g_message_buffer, g_message_length, 1);
+             if(!dual_ctx->phone_connected)
+             {
+               return;
+@@ -100,6 +102,7 @@ void CHAT_SERVER_Notification(CHAT_SERVER_NotificationEvt_t *p_Notification)
+           else if(dual_ctx != NULL && dual_ctx->phone_connected && sender_handle == dual_ctx->phone_conn_handle)
+           {
+             UartBridge_OnPhoneChat(g_message_buffer, g_message_length);
++            Oled_OnChat(g_message_buffer, g_message_length, 0);
+           }
+ #endif
+           if(dual_ctx != NULL)
+diff --git a/STM32_BLE/App/gatt_client_app.c b/STM32_BLE/App/gatt_client_app.c
+index 15d9cb1..07c26cc 100644
+--- a/STM32_BLE/App/gatt_client_app.c
++++ b/STM32_BLE/App/gatt_client_app.c
+@@ -25,6 +25,7 @@
+ #include "ble.h"
+ #include "gatt_client_app.h"
+ #include "uart_chat_bridge.h"
++#include "oled_status.h"
+ #include "stm32_seq.h"
+ #include "app_ble.h"
+ #include "ble_evt.h"
+@@ -905,6 +906,7 @@ static void gatt_parse_notification(aci_gatt_clt_notification_event_rp0 *p_evt)
+ #if (CFG_UART_CHAT_BRIDGE != 0)
+     UartBridge_OnPeerChat(p_evt->Attribute_Value, p_evt->Attribute_Value_Length);
+ #endif
++    Oled_OnChat(p_evt->Attribute_Value, p_evt->Attribute_Value_Length, 1);
+     if (ctx != NULL && ctx->phone_connected && ctx->phone_conn_handle != 0xFFFF)
+     {
+       /* Prepare data structure for notification */
+diff --git a/STM32_BLE/App/oled_status.c b/STM32_BLE/App/oled_status.c
+new file mode 100644
+index 0000000..3d42488
+--- /dev/null
++++ b/STM32_BLE/App/oled_status.c
+@@ -0,0 +1,172 @@
++/* Simian MultiNav+ addition. Copyright (c) 2026 Rev. J. Money / JMSCNC.
++ * Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE-SIMIAN.md).
++ *
++ * Status screen for an optional SSD1306 0.96" OLED on CON3 (I2C2).
++ * The frame is rebuilt every 500 ms and sent one 128-byte page per main-loop pass
++ * (about 3 ms of bus time each), so the BLE stack and voice relay never wait long.
++ */
++#include "oled_status.h"
++#include "i2c.h"
++#include "dual_role_manager.h"
++#include "module_config.h"
++#include <string.h>
++#include <stdio.h>
++
++#define OLED_W        128
++#define OLED_PAGES    8
++#define REDRAW_MS     500U
++
++static uint8_t  s_addr;                 /* 8-bit address, 0 = no screen */
++static uint8_t  s_fb[OLED_PAGES][OLED_W];
++static uint8_t  s_page = OLED_PAGES;    /* next page to send, OLED_PAGES = idle */
++static uint32_t s_last;
++static char     s_msg[64];
++static uint8_t  s_msg_far;
++static uint16_t s_rx, s_tx;
++
++/* 5x7 ASCII font, 0x20..0x7E, columns LSB = top */
++static const uint8_t k_font[95][5] = {
++  {0x00,0x00,0x00,0x00,0x00},{0x00,0x00,0x5F,0x00,0x00},{0x00,0x07,0x00,0x07,0x00},{0x14,0x7F,0x14,0x7F,0x14},
++  {0x24,0x2A,0x7F,0x2A,0x12},{0x23,0x13,0x08,0x64,0x62},{0x36,0x49,0x55,0x22,0x50},{0x00,0x05,0x03,0x00,0x00},
++  {0x00,0x1C,0x22,0x41,0x00},{0x00,0x41,0x22,0x1C,0x00},{0x08,0x2A,0x1C,0x2A,0x08},{0x08,0x08,0x3E,0x08,0x08},
++  {0x00,0x50,0x30,0x00,0x00},{0x08,0x08,0x08,0x08,0x08},{0x00,0x60,0x60,0x00,0x00},{0x20,0x10,0x08,0x04,0x02},
++  {0x3E,0x51,0x49,0x45,0x3E},{0x00,0x42,0x7F,0x40,0x00},{0x42,0x61,0x51,0x49,0x46},{0x21,0x41,0x45,0x4B,0x31},
++  {0x18,0x14,0x12,0x7F,0x10},{0x27,0x45,0x45,0x45,0x39},{0x3C,0x4A,0x49,0x49,0x30},{0x01,0x71,0x09,0x05,0x03},
++  {0x36,0x49,0x49,0x49,0x36},{0x06,0x49,0x49,0x29,0x1E},{0x00,0x36,0x36,0x00,0x00},{0x00,0x56,0x36,0x00,0x00},
++  {0x08,0x14,0x22,0x41,0x00},{0x14,0x14,0x14,0x14,0x14},{0x00,0x41,0x22,0x14,0x08},{0x02,0x01,0x51,0x09,0x06},
++  {0x32,0x49,0x79,0x41,0x3E},{0x7E,0x11,0x11,0x11,0x7E},{0x7F,0x49,0x49,0x49,0x36},{0x3E,0x41,0x41,0x41,0x22},
++  {0x7F,0x41,0x41,0x22,0x1C},{0x7F,0x49,0x49,0x49,0x41},{0x7F,0x09,0x09,0x01,0x01},{0x3E,0x41,0x41,0x51,0x32},
++  {0x7F,0x08,0x08,0x08,0x7F},{0x00,0x41,0x7F,0x41,0x00},{0x20,0x40,0x41,0x3F,0x01},{0x7F,0x08,0x14,0x22,0x41},
++  {0x7F,0x40,0x40,0x40,0x40},{0x7F,0x02,0x04,0x02,0x7F},{0x7F,0x04,0x08,0x10,0x7F},{0x3E,0x41,0x41,0x41,0x3E},
++  {0x7F,0x09,0x09,0x09,0x06},{0x3E,0x41,0x51,0x21,0x5E},{0x7F,0x09,0x19,0x29,0x46},{0x46,0x49,0x49,0x49,0x31},
++  {0x01,0x01,0x7F,0x01,0x01},{0x3F,0x40,0x40,0x40,0x3F},{0x1F,0x20,0x40,0x20,0x1F},{0x7F,0x20,0x18,0x20,0x7F},
++  {0x63,0x14,0x08,0x14,0x63},{0x03,0x04,0x78,0x04,0x03},{0x61,0x51,0x49,0x45,0x43},{0x00,0x7F,0x41,0x41,0x00},
++  {0x02,0x04,0x08,0x10,0x20},{0x00,0x41,0x41,0x7F,0x00},{0x04,0x02,0x01,0x02,0x04},{0x40,0x40,0x40,0x40,0x40},
++  {0x00,0x01,0x02,0x04,0x00},{0x20,0x54,0x54,0x54,0x78},{0x7F,0x48,0x44,0x44,0x38},{0x38,0x44,0x44,0x44,0x20},
++  {0x38,0x44,0x44,0x48,0x7F},{0x38,0x54,0x54,0x54,0x18},{0x08,0x7E,0x09,0x01,0x02},{0x08,0x14,0x54,0x54,0x3C},
++  {0x7F,0x08,0x04,0x04,0x78},{0x00,0x44,0x7D,0x40,0x00},{0x20,0x40,0x44,0x3D,0x00},{0x00,0x7F,0x10,0x28,0x44},
++  {0x00,0x41,0x7F,0x40,0x00},{0x7C,0x04,0x18,0x04,0x78},{0x7C,0x08,0x04,0x04,0x78},{0x38,0x44,0x44,0x44,0x38},
++  {0x7C,0x14,0x14,0x14,0x08},{0x08,0x14,0x14,0x18,0x7C},{0x7C,0x08,0x04,0x04,0x08},{0x48,0x54,0x54,0x54,0x20},
++  {0x04,0x3F,0x44,0x40,0x20},{0x3C,0x40,0x40,0x20,0x7C},{0x1C,0x20,0x40,0x20,0x1C},{0x3C,0x40,0x30,0x40,0x3C},
++  {0x44,0x28,0x10,0x28,0x44},{0x0C,0x50,0x50,0x50,0x3C},{0x44,0x64,0x54,0x4C,0x44},{0x00,0x08,0x36,0x41,0x00},
++  {0x00,0x00,0x7F,0x00,0x00},{0x00,0x41,0x36,0x08,0x00},{0x10,0x08,0x08,0x10,0x08},
++};
++
++static HAL_StatusTypeDef cmd(const uint8_t *c, uint16_t n)
++{
++  return HAL_I2C_Mem_Write(&hi2c2, s_addr, 0x00, I2C_MEMADD_SIZE_8BIT, (uint8_t *)c, n, 20);
++}
++
++static void put_text(uint8_t line, uint8_t col, const char *s, uint8_t inv)
++{
++  uint8_t x = (uint8_t)(col * 6);
++  for (; *s && x + 6 <= OLED_W; s++, x += 6) {
++    char ch = *s; if (ch < 0x20 || ch > 0x7E) ch = '?';
++    for (uint8_t i = 0; i < 5; i++) s_fb[line][x + i] = inv ? (uint8_t)~k_font[ch - 0x20][i] : k_font[ch - 0x20][i];
++    s_fb[line][x + 5] = inv ? 0xFF : 0x00;
++  }
++}
++
++static void bars(uint8_t line, uint8_t col, int8_t rssi)
++{
++  /* 5 bars: -90, -80, -70, -60, -50 dBm */
++  uint8_t n = (rssi >= -50) ? 5 : (rssi >= -60) ? 4 : (rssi >= -70) ? 3 : (rssi >= -80) ? 2 : (rssi >= -90) ? 1 : 0;
++  uint8_t x = (uint8_t)(col * 6);
++  for (uint8_t b = 0; b < 5; b++) {
++    uint8_t h = (uint8_t)(2 + b), mask = (uint8_t)(0x7F & ~((1u << (7 - h)) - 1u));   /* grows upward */
++    for (uint8_t w = 0; w < 3 && x + w < OLED_W; w++) s_fb[line][x + w] = (b < n) ? mask : 0x40;
++    x += 4;
++  }
++}
++
++static void build(void)
++{
++  DualRole_Context_t *ctx = DualRole_GetContext();
++  char t[24];
++  memset(s_fb, 0, sizeof s_fb);
++
++  /* line 0: name bar */
++  memset(s_fb[0], 0xFF, OLED_W);
++  snprintf(t, sizeof t, " %.14s", ModuleCfg_Name());
++  put_text(0, 0, t, 1);
++  if (ModuleCfg_BridgeOn()) put_text(0, 18, "SER", 1);
++
++  /* line 1: phone / PC */
++  if (ctx == NULL || !ctx->phone_connected)                    snprintf(t, sizeof t, "Phone/PC: --");
++  else if (ModuleSec_Allowed(ctx->phone_conn_handle))          snprintf(t, sizeof t, "Phone/PC: unlocked");
++  else                                                         snprintf(t, sizeof t, "Phone/PC: locked");
++  put_text(1, 0, t, 0);
++
++  /* lines 2-3: far module */
++  if (ctx != NULL && ctx->peer_connected) {
++    snprintf(t, sizeof t, "Far: %.16s", ctx->peer_name[0] ? ctx->peer_name : "linked");
++    put_text(2, 0, t, 0);
++    snprintf(t, sizeof t, "%4d dBm", (int)ctx->peer_rssi);
++    put_text(3, 0, t, 0);
++    bars(3, 10, ctx->peer_rssi);
++  } else {
++    put_text(2, 0, "Far: not linked", 0);
++  }
++
++  /* line 4: counters */
++  snprintf(t, sizeof t, "Msgs in %u  out %u", s_rx, s_tx);
++  put_text(4, 0, t, 0);
++
++  /* lines 5-7: last message, wrapped at 20 chars after the arrow */
++  if (s_msg[0]) {
++    const char *p = s_msg;
++    for (uint8_t ln = 5; ln < 8 && *p; ln++) {
++      char row[22];
++      row[0] = (ln == 5) ? (s_msg_far ? '<' : '>') : ' ';
++      uint8_t k = 0;
++      while (k < 20 && p[k]) { row[1 + k] = p[k]; k++; }
++      row[1 + k] = 0; p += k;
++      put_text(ln, 0, row, 0);
++    }
++  }
++}
++
++void Oled_Init(void)
++{
++  static const uint8_t init_seq[] = {
++    0xAE, 0xD5, 0x80, 0xA8, 0x3F, 0xD3, 0x00, 0x40, 0x8D, 0x14, 0x20, 0x02,
++    0xA1, 0xC8, 0xDA, 0x12, 0x81, 0xCF, 0xD9, 0xF1, 0xDB, 0x40, 0xA4, 0xA6, 0xAF
++  };
++  const uint8_t addrs[2] = { 0x3C, 0x3D };
++  s_addr = 0;
++  for (uint8_t i = 0; i < 2 && !s_addr; i++)
++    if (HAL_I2C_IsDeviceReady(&hi2c2, (uint16_t)(addrs[i] << 1), 2, 5) == HAL_OK) s_addr = (uint8_t)(addrs[i] << 1);
++  if (!s_addr) { printf("[OLED] none on CON3\r\n"); return; }
++  if (cmd(init_seq, sizeof init_seq) != HAL_OK) { printf("[OLED] init failed\r\n"); s_addr = 0; return; }
++  printf("[OLED] SSD1306 at 0x%02X\r\n", s_addr >> 1);
++  s_last = HAL_GetTick() - REDRAW_MS;
++}
++
++uint8_t Oled_Present(void) { return s_addr != 0; }
++
++void Oled_OnChat(const uint8_t *data, uint16_t len, uint8_t from_far)
++{
++  if (!s_addr || data == NULL) return;
++  if (from_far) s_rx++; else s_tx++;
++  if (len >= 2 && data[0] == '@') return;                 /* telemetry/control packets: count only */
++  uint16_t n = (len < sizeof s_msg - 1) ? len : (uint16_t)(sizeof s_msg - 1);
++  for (uint16_t i = 0; i < n; i++) s_msg[i] = (data[i] >= 0x20 && data[i] < 0x7F) ? (char)data[i] : '.';
++  s_msg[n] = 0;
++  s_msg_far = from_far;
++}
++
++void Oled_Process(void)
++{
++  if (!s_addr) return;
++  if (s_page >= OLED_PAGES) {
++    if (HAL_GetTick() - s_last < REDRAW_MS) return;
++    s_last = HAL_GetTick();
++    build();
++    s_page = 0;
++  }
++  if (hi2c2.State != HAL_I2C_STATE_READY) return;         /* bus busy (IMU DMA): try next pass */
++  const uint8_t pos[3] = { (uint8_t)(0xB0 | s_page), 0x00, 0x10 };
++  if (cmd(pos, 3) == HAL_OK)
++    HAL_I2C_Mem_Write(&hi2c2, s_addr, 0x40, I2C_MEMADD_SIZE_8BIT, s_fb[s_page], OLED_W, 20);
++  s_page++;
++}
+diff --git a/STM32_BLE/App/oled_status.h b/STM32_BLE/App/oled_status.h
+new file mode 100644
+index 0000000..6e3a62e
+--- /dev/null
++++ b/STM32_BLE/App/oled_status.h
+@@ -0,0 +1,17 @@
++/* Simian MultiNav+ addition. Copyright (c) 2026 Rev. J. Money / JMSCNC.
++ * Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE-SIMIAN.md).
++ *
++ * Optional 0.96" SSD1306 OLED (128x64, I2C 0x3C or 0x3D) on CON3 (I2C2: PA14 SDA, PA13 SCL).
++ * Found at boot or not at all: with no screen every call returns at once.
++ */
++#ifndef OLED_STATUS_H
++#define OLED_STATUS_H
++
++#include <stdint.h>
++
++void    Oled_Init(void);                                  /* probe + init, after MX_I2C2_Init */
++void    Oled_Process(void);                               /* main loop: redraw, one page per call */
++void    Oled_OnChat(const uint8_t *data, uint16_t len, uint8_t from_far);
++uint8_t Oled_Present(void);
++
++#endif
+-- 
+2.56.1.windows.2
+
+From f42b692e5b5d9244058e4a218c4efe57d1cac49c Mon Sep 17 00:00:00 2001
+From: "Rev. J. Money / JMSCNC" <176467694+revjmoney@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 03:40:10 -0500
+Subject: [PATCH 9/9] Simian: breathing status LED on PB8 with traffic blink;
+ saved on/off (0xC7, /led)
+
+---
+ Core/Src/main.c                        |  3 +
+ STM32_BLE/App/bconnection_server_app.c |  3 +-
+ STM32_BLE/App/module_config.c          | 20 +++++--
+ STM32_BLE/App/module_config.h          |  3 +
+ STM32_BLE/App/oled_status.c            |  2 +
+ STM32_BLE/App/status_led.c             | 76 ++++++++++++++++++++++++++
+ STM32_BLE/App/status_led.h             | 11 ++++
+ STM32_BLE/App/uart_chat_bridge.c       |  3 +-
+ STM32_BLE/App/voice_server.c           |  2 +
+ 9 files changed, 116 insertions(+), 7 deletions(-)
+ create mode 100644 STM32_BLE/App/status_led.c
+ create mode 100644 STM32_BLE/App/status_led.h
+
+diff --git a/Core/Src/main.c b/Core/Src/main.c
+index c6d57b3..5f20583 100644
+--- a/Core/Src/main.c
++++ b/Core/Src/main.c
+@@ -56,6 +56,7 @@
+ #include "dual_role_manager.h"
+ #include "uart_chat_bridge.h"
+ #include "oled_status.h"
++#include "status_led.h"
+ #include "ble.h"
+ #include "gap_profile.h"
+ #include "sensor_server_app.h"  /* For sensor availability tracking */
+@@ -443,6 +444,7 @@ int main(void)
+   
+   printf("=== END IMU INITIALIZATION ===\r\n\r\n");
+   Oled_Init();   /* Simian: optional SSD1306 on CON3 */
++  Led_Init();    /* Simian: breathing status LED on PB8 */
+   /* ===== END IMU INITIALIZATION ===== */
+   
+   /* ===== START AUTONOMOUS DMA SCHEDULER - DISABLED ===== */
+@@ -466,6 +468,7 @@ int main(void)
+     MX_APPE_Process();
+     ModuleCfg_Process();   /* Simian: config save/reboot, phone PIN-pairing gate */
+     Oled_Process();        /* Simian: status screen, one page per pass */
++    Led_Process();         /* Simian: LED breath / traffic blink */
+ 
+     /* USER CODE BEGIN 3 */
+ #if (CFG_UART_CHAT_BRIDGE != 0)
+diff --git a/STM32_BLE/App/bconnection_server_app.c b/STM32_BLE/App/bconnection_server_app.c
+index 184968e..3394c8a 100644
+--- a/STM32_BLE/App/bconnection_server_app.c
++++ b/STM32_BLE/App/bconnection_server_app.c
+@@ -152,7 +152,7 @@ void BCONNECTION_SERVER_Notification(BCONNECTION_SERVER_NotificationEvt_t *p_Not
+     	uint8_t cmd=p_Notification->DataTransfered.p_Payload[0];
+     	/* Simian: unlock is the one command allowed before the link is unlocked */
+     	if (cmd != MODCFG_CMD_UNLOCK && !ModuleSec_Allowed(p_Notification->ConnectionHandle)) break;
+-    	if (cmd >= MODCFG_CMD_SET_NAME && cmd <= MODCFG_CMD_BRIDGE) {   /* Simian config */
++    	if (cmd >= MODCFG_CMD_SET_NAME && cmd <= MODCFG_CMD_LED) {   /* Simian config */
+     		BCONNECTION_SERVER_APP_ConfigCmd(p_Notification->DataTransfered.p_Payload,
+     		                                 p_Notification->DataTransfered.Length,
+     		                                 p_Notification->ConnectionHandle);
+@@ -814,6 +814,7 @@ static void BCONNECTION_SERVER_APP_ConfigCmd(const uint8_t *p, uint16_t len, uin
+     case MODCFG_CMD_SET_PIN:  r = ModuleCfg_SetPin(p + 1, len - 1); break;
+     case MODCFG_CMD_SECURITY: r = (len >= 2) ? ModuleCfg_SetSecurity(p[1] == '1') : MODCFG_BAD_ARG; break;
+     case MODCFG_CMD_BRIDGE:   r = (len >= 2) ? ModuleCfg_SetBridge(p[1] == '1') : MODCFG_BAD_ARG; break;
++    case MODCFG_CMD_LED:      r = (len >= 2) ? ModuleCfg_SetLed(p[1] == '1') : MODCFG_BAD_ARG; break;
+     default: break;
+   }
+   int n;
+diff --git a/STM32_BLE/App/module_config.c b/STM32_BLE/App/module_config.c
+index 56e2073..e499b98 100644
+--- a/STM32_BLE/App/module_config.c
++++ b/STM32_BLE/App/module_config.c
+@@ -38,7 +38,7 @@ typedef struct {
+   uint8_t  security;
+   uint8_t  name_len;
+   uint8_t  bonds_ok;          /* 0 = wipe bonds at next boot */
+-  uint8_t  uart_off;          /* 0 = UART chat bridge on CON4 (default), 1 = UART left as stock debug output */
++  uint8_t  uart_off;          /* bit0: 1 = UART bridge off (stock debug output). bit1: 1 = status LED off. 0 = both on (default) */
+   char     name[20];
+   uint32_t crc;
+ } ModCfg_t;                   /* 36 bytes = 9 words */
+@@ -93,7 +93,8 @@ const char *ModuleCfg_Name(void)     { return s_cfg.name; }
+ uint8_t     ModuleCfg_NameLen(void)  { return s_cfg.name_len; }
+ uint32_t    ModuleCfg_Pin(void)      { return s_cfg.pin; }
+ uint8_t     ModuleCfg_SecurityOn(void) { return s_cfg.security; }
+-uint8_t     ModuleCfg_BridgeOn(void)   { return s_cfg.uart_off == 0; }
++uint8_t     ModuleCfg_BridgeOn(void)   { return (s_cfg.uart_off & 1u) == 0; }
++uint8_t     ModuleCfg_LedOn(void)      { return (s_cfg.uart_off & 2u) == 0; }
+ 
+ static void save(uint8_t reboot)
+ {
+@@ -142,17 +143,26 @@ ModCfg_Result_t ModuleCfg_SetSecurity(uint8_t on)
+ ModCfg_Result_t ModuleCfg_SetBridge(uint8_t on)
+ {
+   if (s_sv != SV_IDLE) return MODCFG_BUSY;
+-  s_cfg.uart_off = on ? 0 : 1;
++  s_cfg.uart_off = (uint8_t)((s_cfg.uart_off & ~1u) | (on ? 0u : 1u));
+   save(1);                                         /* UART is set up at boot */
+   return MODCFG_OK;
+ }
+ 
++ModCfg_Result_t ModuleCfg_SetLed(uint8_t on)
++{
++  if (s_sv != SV_IDLE) return MODCFG_BUSY;
++  s_cfg.uart_off = (uint8_t)((s_cfg.uart_off & ~2u) | (on ? 0u : 2u));
++  save(0);                                         /* takes effect at once, no reboot */
++  return MODCFG_OK;
++}
++
+ int ModuleCfg_Describe(char *out, int n)
+ {
+-  return snprintf(out, n, "CFG name=%s sec=%s pin=%s paired=%s bridge=%s",
++  return snprintf(out, n, "CFG name=%s sec=%s pin=%s paired=%s bridge=%s led=%s",
+                   s_cfg.name, s_cfg.security ? "on" : "off",
+                   s_cfg.pin == MODCFG_DEFAULT_PIN ? "default" : "custom",
+-                  s_authed ? "yes" : "no", s_cfg.uart_off ? "off" : "on");
++                  s_authed ? "yes" : "no", ModuleCfg_BridgeOn() ? "on" : "off",
++                  ModuleCfg_LedOn() ? "on" : "off");
+ }
+ 
+ uint8_t ModuleCfg_BuildAdvData(uint8_t *o, const uint8_t *bd)
+diff --git a/STM32_BLE/App/module_config.h b/STM32_BLE/App/module_config.h
+index eaf0da2..9db397d 100644
+--- a/STM32_BLE/App/module_config.h
++++ b/STM32_BLE/App/module_config.h
+@@ -43,6 +43,7 @@
+ #define MODCFG_CMD_INFO       0xC4
+ #define MODCFG_CMD_UNLOCK     0xC5   /* + 6 ASCII digits: unlock this link with the code */
+ #define MODCFG_CMD_BRIDGE     0xC6   /* + '1' bridge on / '0' off (UART back to stock debug); saved, reboot */
++#define MODCFG_CMD_LED        0xC7   /* + '1' status LED on / '0' off; saved, no reboot */
+ 
+ typedef enum { MODCFG_OK = 0, MODCFG_BAD_ARG, MODCFG_BUSY } ModCfg_Result_t;
+ 
+@@ -53,6 +54,8 @@ uint32_t    ModuleCfg_Pin(void);
+ uint8_t     ModuleCfg_SecurityOn(void);
+ uint8_t     ModuleCfg_BridgeOn(void);             /* UART chat bridge on CON4 enabled? */
+ ModCfg_Result_t ModuleCfg_SetBridge(uint8_t on);
++uint8_t     ModuleCfg_LedOn(void);                /* breathing status LED on PB8 (CON3 EXTI8) enabled? */
++ModCfg_Result_t ModuleCfg_SetLed(uint8_t on);
+ 
+ ModCfg_Result_t ModuleCfg_SetName(const uint8_t *name, uint16_t len);
+ ModCfg_Result_t ModuleCfg_SetPin(const uint8_t *digits, uint16_t len);
+diff --git a/STM32_BLE/App/oled_status.c b/STM32_BLE/App/oled_status.c
+index 3d42488..9c34647 100644
+--- a/STM32_BLE/App/oled_status.c
++++ b/STM32_BLE/App/oled_status.c
+@@ -9,6 +9,7 @@
+ #include "i2c.h"
+ #include "dual_role_manager.h"
+ #include "module_config.h"
++#include "status_led.h"
+ #include <string.h>
+ #include <stdio.h>
+ 
+@@ -146,6 +147,7 @@ uint8_t Oled_Present(void) { return s_addr != 0; }
+ 
+ void Oled_OnChat(const uint8_t *data, uint16_t len, uint8_t from_far)
+ {
++  Led_Activity();                                       /* blink the status LED on any chat */
+   if (!s_addr || data == NULL) return;
+   if (from_far) s_rx++; else s_tx++;
+   if (len >= 2 && data[0] == '@') return;                 /* telemetry/control packets: count only */
+diff --git a/STM32_BLE/App/status_led.c b/STM32_BLE/App/status_led.c
+new file mode 100644
+index 0000000..244cec9
+--- /dev/null
++++ b/STM32_BLE/App/status_led.c
+@@ -0,0 +1,76 @@
++/* Simian MultiNav+ addition. Copyright (c) 2026 Rev. J. Money / JMSCNC.
++ * Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE-SIMIAN.md).
++ *
++ * Status LED on PB8 (CON3 "EXTI8"): LED + 330 ohm resistor to GND.
++ *  - idle: breathes forever, fading in and all the way out to off (4 s cycle)
++ *  - chat or voice going in or out: fast blink while the traffic lasts
++ *  - setting off (Settings tab, 0xC7, /led off): pin driven low, LED dark
++ * The WB07 has only TIM1 (used by the IMU), so dimming is a first-order sigma-delta
++ * run from the main loop: the loop is fast enough that it looks steady.
++ * Note: PB8 is the air-quality sensor's interrupt on RFOXiA's sensor board. With that
++ * board fitted, switch the LED off.
++ */
++#include "status_led.h"
++#include "module_config.h"
++#include "stm32wb0x_hal.h"
++
++#define LED_PORT     GPIOB
++#define LED_PIN      GPIO_PIN_8
++#define BREATH_MS    4000U
++#define ACT_HOLD_MS  150U        /* keep blinking this long after the last packet */
++#define BLINK_MS     50U
++
++static uint8_t  s_ready;
++static uint16_t s_acc;
++static uint32_t s_act_t;
++static uint8_t  s_act;
++
++static inline void led_set(uint8_t on)
++{
++  HAL_GPIO_WritePin(LED_PORT, LED_PIN, on ? GPIO_PIN_SET : GPIO_PIN_RESET);
++}
++
++void Led_Init(void)
++{
++  GPIO_InitTypeDef g = {0};
++  __HAL_RCC_GPIOB_CLK_ENABLE();
++  g.Pin = LED_PIN; g.Mode = GPIO_MODE_OUTPUT_PP; g.Pull = GPIO_NOPULL; g.Speed = GPIO_SPEED_FREQ_LOW;
++  HAL_GPIO_Init(LED_PORT, &g);
++  led_set(0);
++  s_ready = 1;
++}
++
++void Led_Activity(void)
++{
++  s_act_t = HAL_GetTick();
++  s_act = 1;
++}
++
++/* 0..255 brightness for the breath, perceptually even (squared) */
++static uint16_t breath_level(uint32_t now)
++{
++  uint32_t ph = now % BREATH_MS;
++  uint32_t half = BREATH_MS * 2U / 5U;           /* 1.6 s up, 1.6 s down, 0.8 s dark */
++  uint32_t lin;
++  if (ph < half)            lin = (ph * 255U) / half;
++  else if (ph < 2U * half)  lin = ((2U * half - ph) * 255U) / half;
++  else                      lin = 0;
++  return (uint16_t)((lin * lin) / 255U);
++}
++
++void Led_Process(void)
++{
++  if (!s_ready) return;
++  if (!ModuleCfg_LedOn()) { led_set(0); return; }
++  uint32_t now = HAL_GetTick();
++
++  if (s_act) {
++    if (now - s_act_t > ACT_HOLD_MS) s_act = 0;
++    else { led_set(((now / BLINK_MS) & 1U) == 0U); return; }
++  }
++
++  uint16_t lvl = breath_level(now);
++  s_acc = (uint16_t)(s_acc + lvl);
++  if (s_acc >= 255U) { s_acc = (uint16_t)(s_acc - 255U); led_set(1); }
++  else led_set(0);
++}
+diff --git a/STM32_BLE/App/status_led.h b/STM32_BLE/App/status_led.h
+new file mode 100644
+index 0000000..7c18981
+--- /dev/null
++++ b/STM32_BLE/App/status_led.h
+@@ -0,0 +1,11 @@
++/* Simian MultiNav+ addition. Copyright (c) 2026 Rev. J. Money / JMSCNC.
++ * Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE-SIMIAN.md).
++ * Breathing status LED on PB8 (CON3 EXTI8); blinks on chat/voice traffic. */
++#ifndef STATUS_LED_H
++#define STATUS_LED_H
++
++void Led_Init(void);
++void Led_Process(void);     /* call every main-loop pass */
++void Led_Activity(void);    /* any packet in or out */
++
++#endif
+diff --git a/STM32_BLE/App/uart_chat_bridge.c b/STM32_BLE/App/uart_chat_bridge.c
+index 71a3aee..ee1ff56 100644
+--- a/STM32_BLE/App/uart_chat_bridge.c
++++ b/STM32_BLE/App/uart_chat_bridge.c
+@@ -357,12 +357,13 @@ static void handle_cmd(char *l)
+     out_fmt("# debug %s", s_debug ? "on" : "off");
+   }
+   else if (!strcmp(l, "/info"))                       { char b[80]; ModuleCfg_Describe(b, sizeof b); out_fmt("%s", b); }
+-  else if (!strcmp(l, "/name") || !strcmp(l, "/pin") || !strcmp(l, "/security") || !strcmp(l, "/bridge"))
++  else if (!strcmp(l, "/name") || !strcmp(l, "/pin") || !strcmp(l, "/security") || !strcmp(l, "/bridge") || !strcmp(l, "/led"))
+   {
+     ModCfg_Result_t r;
+     if (l[1] == 'n')      r = ModuleCfg_SetName((const uint8_t *)arg, (uint16_t)strlen(arg));
+     else if (l[1] == 'p') r = ModuleCfg_SetPin((const uint8_t *)arg, (uint16_t)strlen(arg));
+     else if ((!strcmp(arg, "on") || !strcmp(arg, "off")) && l[1] == 'b') r = ModuleCfg_SetBridge(arg[1] == 'n');
++    else if ((!strcmp(arg, "on") || !strcmp(arg, "off")) && l[1] == 'l') r = ModuleCfg_SetLed(arg[1] == 'n');
+     else if (!strcmp(arg, "on") || !strcmp(arg, "off")) r = ModuleCfg_SetSecurity(arg[1] == 'n');
+     else r = MODCFG_BAD_ARG;
+     if (r == MODCFG_OK)        out_fmt("CFG OK saved, rebooting");
+diff --git a/STM32_BLE/App/voice_server.c b/STM32_BLE/App/voice_server.c
+index fd37e90..3dc19d5 100644
+--- a/STM32_BLE/App/voice_server.c
++++ b/STM32_BLE/App/voice_server.c
+@@ -23,6 +23,7 @@
+ #include "voice_server.h"
+ #include "dual_role_manager.h"
+ #include "module_config.h"
++#include "status_led.h"
+ 
+ #define CHAR_VALUE_OFFSET   1
+ #define CHAR_CCCD_OFFSET    2
+@@ -84,6 +85,7 @@ static void voice_relay(uint16_t from, const uint8_t *data, uint16_t len)
+   if (ctx == NULL || len == 0 || len > VOICE_MAX_PACKET) { s_stats.dropped++; return; }
+ 
+   if (!ModuleSec_Allowed(from)) { s_stats.dropped++; return; }   /* phone must pair with PIN */
++  Led_Activity();                                              /* Simian: blink while voice flows */
+ 
+   if (from == ctx->phone_conn_handle) {
+     s_stats.from_phone++;
 -- 
 2.56.1.windows.2
 

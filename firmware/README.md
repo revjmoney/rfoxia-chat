@@ -6,28 +6,32 @@
 
 ## Simian firmware (recommended)
 
+Full source: https://github.com/revjmoney/simian-multinav-firmware
+
 Simian MultiNav+ firmware adds these on top of upstream V2.5:
 
 - **Voice relay channel:** a voice service (`0000ABD0`, write `ABD1`, notify `ABD2`) carrying up to 244 bytes per packet, relayed to the far module.
 - **Module name:** 1 to 16 characters, advertised over Bluetooth. Default "RFOXiA BLE".
 - **Access code:** default **696969**. The page or app sends it right after connecting (`0xC5` + 6 digits on the BConnection state characteristic). A wrong code, or none within 30 s, drops the link. No OS Bluetooth pairing is needed.
 - **Serial bridge switch:** the UART chat bridge below is **on by default**. Turn it off (Settings tab, or `/bridge off`) to give CON4 back to stock 9600-baud debug output, for example to free it for a GPS receiver.
-- **Settings commands** on the same characteristic: `0xC1` + name, `0xC2` + code, `0xC3` + `0`/`1` (code on/off), `0xC4` (read settings), `0xC6` + `0`/`1` (serial bridge off/on). Over serial: `/name`, `/pin`, `/security on|off`, `/bridge on|off`, `/info`. Saving restarts the module.
+- **OLED status screen (optional):** a 0.96" SSD1306 (128x64, I2C 0x3C/0x3D) on CON3 is found at boot. It shows the module name, phone/PC state, the far module with signal bars, message counts and the last message. No screen, no change.
+- **Breathing status LED (optional):** LED + 330 ohm to GND on CON3 EXTI8 (PB8). Breathes all the time, fading fully out to off, and blinks fast while chat or voice goes in or out. Saved on/off, default on, no restart needed. PB8 is the air-quality sensor's interrupt on RFOXiA's sensor board: switch the LED off if you fit that board.
+- **Settings commands** on the same characteristic: `0xC1` + name, `0xC2` + code, `0xC3` + `0`/`1` (code on/off), `0xC4` (read settings), `0xC6` + `0`/`1` (serial bridge off/on), `0xC7` + `0`/`1` (LED off/on). Over serial: `/name`, `/pin`, `/security on|off`, `/bridge on|off`, `/led on|off`, `/info`. Saving restarts the module, except the LED setting.
 
 One firmware file covers both uses:
 
 | File | What |
 |---|---|
-| [simian-multinav-v1.69.001.hex](simian-multinav-v1.69.001.hex) | Simian MultiNav+ firmware v1.69.001 (based on RFOXiA V2.5) |
+| [simian-multinav-v1.69.002.hex](simian-multinav-v1.69.002.hex) | Simian MultiNav+ firmware v1.69.002 (based on RFOXiA V2.5) |
 | [simian-multinav.patch](simian-multinav.patch) | The Simian changes as git patches on top of the bridge patch |
 
 ```
-58728e975d4f42617a6611ffbbd3c0a2f2fd0dbf39f73416872bb6b9bbd9faf1  simian-multinav-v1.69.001.hex
+dcb1cd5c136556ab020e95d4bce2f1a5b4c48c4bcebac173a5e50908f5ba9519  simian-multinav-v1.69.002.hex
 ```
 
-**Status:** runs on a module, with the access code and Bluetooth chat confirmed from a PC. Not yet tested on hardware: voice over the voice channel, the module-to-module relay with this firmware, the serial side of the bridge, and switching the bridge off.
+**Status:** runs on a module, with the access code and Bluetooth chat confirmed from a PC. The LED pin and OLED code run on a module (checked over the ST-Link), but no screen or LED has been wired up yet. Not yet tested on hardware: voice over the voice channel, the module-to-module relay with this firmware, the serial side of the bridge, switching the bridge off, and a real OLED and LED.
 
-Flash it the same way as below (`STM32_Programmer_CLI -c port=SWD -w simian-multinav-v1.69.001.hex -v -rst`). Flash both modules: the far link and voice relay expect the same firmware on both ends.
+Flash it the same way as below (`STM32_Programmer_CLI -c port=SWD -w simian-multinav-v1.69.002.hex -v -rst`). Flash both modules: the far link and voice relay expect the same firmware on both ends.
 
 Licensing: the Simian additions are PolyForm Noncommercial 1.0.0 (see [../LICENSE](../LICENSE) and [../NOTICE.md](../NOTICE.md)); the upstream code stays Apache 2.0.
 

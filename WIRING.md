@@ -49,6 +49,33 @@ Labels may be written from the GNSS module's point of view. If a CON4 pad is mar
 2. Measure each candidate pad to GND. **PB15 (module TX) sits at a steady 3.3 V**, because an idle UART line is high. PB14 (module RX) floats.
 3. Connect only **adapter RX and GND** first, open a terminal at 115200, and reset the module. If you see `RFOXIA-BRIDGE v1 ready`, you found PB15. Then add adapter TX to the other pad.
 
+### Header pinouts (printed on the back of the board)
+
+Front view, antenna up. The back of the board is a mirror image, so left and right swap when you turn it over.
+
+**CON3 (Sensors), bottom edge.** Pin 1 is at the left end, by the "CON3" label.
+
+| | 1 (left) | 2 | 3 | 4 | 5 (right) |
+|---|---|---|---|---|---|
+| Upper row (toward the shield) | **GND** | EXTI5 | EXTI4 | EXTI0 | EXTI12 |
+| Lower row (toward the edge) | **VDD** | **EXTI8 (PB8)** | **SCL** | **SDA** | EXTI11 |
+
+OLED: GND, VDD, SCL, SDA. Status LED: EXTI8 through 330 ohm to the LED, LED to GND.
+
+**CON4 (GNSS), right side.** Row 1 is nearest the "GNSS" label.
+
+| Row | Outer column (board edge) | Inner column (toward the shield) |
+|---|---|---|
+| 1 | VDD | SCL |
+| 2 | TX | SDA |
+| 3 | RX | PB6 |
+| 4 | GND | PB7 |
+| 5 | PA9 | PB9 |
+
+TX/RX are most likely named from the GPS receiver's side. Try adapter TXD to "TX" and RXD to "RX" first; if the bridge banner doesn't appear, swap them.
+
+**Measure before you connect:** with the module powered, the VDD pin should read about 3.3 V to GND. If it doesn't, stop.
+
 ## 2. Connections
 
 | USB-serial adapter | Module |
