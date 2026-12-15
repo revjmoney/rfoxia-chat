@@ -1,6 +1,6 @@
 <p align="center"><img src="jmscnc-logo.png" alt="JMSCNC monkey logo" width="72"></p>
 
-# RFOXiA Chat & Control by JMSCNC
+# Simian MultiNav+ by Rev. J. Money / JMSCNC
 
 Made by Rev. J. Money / JMSCNC: [jmscnc.com](https://jmscnc.com) | [X @StunGod](https://x.com/StunGod) | [GitHub](https://github.com/revjmoney) | [Source repo](https://github.com/revjmoney/rfoxia-chat)
 
