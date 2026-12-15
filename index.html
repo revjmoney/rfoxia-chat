@@ -340,13 +340,19 @@
     <label class="chk"><input type="checkbox" id="chkVibrate" checked> vibrate on new messages (phones)</label><br>
     <label class="chk"><input type="checkbox" id="chkSound" checked> beep on new messages</label><br>
     <label class="chk"><input type="checkbox" id="chkNotify"> system notification when the page is in the background</label>
+    <h2>MODULE</h2>
+    <div class="row"><span class="kv">Name</span><input id="modName" maxlength="16" placeholder="1-16 characters" style="background:#05080a;color:var(--fg);border:1px solid #2a3d45;font:inherit;padding:3px;width:150px"> <button id="btnModName">Save name</button></div>
+    <div class="row"><span class="kv">Pairing code</span><input id="modPin" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="6 digits" style="background:#05080a;color:var(--fg);border:1px solid #2a3d45;font:inherit;padding:3px;width:90px"> <button id="btnModPin">Save code</button></div>
+    <div class="row"><span class="kv">Code pairing</span><button id="btnSecOn">On</button> <button id="btnSecOff">Off</button> <button id="btnModInfo">Read settings</button></div>
+    <div class="kv">Module: <b id="modInfo">not read yet</b></div>
+    <div class="note">Needs the Simian firmware patch on the module. Default pairing code: <b>696969</b>. With code pairing on, your phone or PC asks for the code the first time it connects; until it pairs, the module ignores it and drops it after 30 s. Saving restarts the module (about 1 s) and this page reconnects by itself. After changing the code or turning pairing on or off, remove the module from your phone's or PC's Bluetooth settings, then connect again with the new code.</div>
     <h2>VOICE</h2>
     <div class="row"><span class="kv">Quality</span>
       <select id="voiceRate"><option value="6000" selected>6 kbit/s (fits one message per 60 ms)</option><option value="8000">8 kbit/s (split frames)</option><option value="12000">12 kbit/s (split frames)</option></select></div>
     <div class="row"><span class="kv">Playback buffer</span>
       <select id="voiceJitter"><option value="150">150 ms</option><option value="300" selected>300 ms</option><option value="600">600 ms</option></select></div>
     <div class="kv">Voice: <b id="voiceStatus">idle</b></div>
-    <div class="note">Push-to-talk records Opus in the browser and sends it through the chat channel as binary frames. Bluetooth mode only. The far end needs this page too; the official RFOXiA app does not understand the frames.</div>
+    <div class="note">Push-to-talk records Opus in the browser and sends it as binary frames: over the module's voice channel (up to 244 bytes) when it runs the Simian firmware patch, otherwise through the chat channel. Bluetooth mode only. The far end needs this page too; the official RFOXiA app does not understand the frames.</div>
     <div class="note">Mode (Bluetooth or Serial) and baud rate are in the header. Settings are kept in this browser.</div>
   </section>
 
@@ -396,7 +402,12 @@ const UUID = {
   motorSvc:  "0030bc9a-7856-3412-7856-341278563412",
   motorCmd:  "0130bc9a-7856-3412-7856-341278563412",
   motorJoy:  "0230bc9a-7856-3412-7856-341278563412",
+  voiceSvc:  "0000abd0-0000-1000-8000-00805f9b34fb",   // Simian firmware patch
+  voiceWrite:"0000abd1-0000-1000-8000-00805f9b34fb",
+  voiceNotify:"0000abd2-0000-1000-8000-00805f9b34fb",
 };
+const VOICE_CH_MAX = 244;       // voice_server.h VOICE_MAX_PACKET
+const CFG_CMD = { NAME:0xC1, PIN:0xC2, SEC:0xC3, INFO:0xC4 };   // module_config.h
 /* Sensor service 0020bc9a characteristics (sensor_server.c:103-111), all READ + NOTIFY. */
 const SENSORS = [
   { key:"temp",  name:"Temp",     uuid:"0122bc9a-7856-3412-7856-341278563412" },
@@ -593,8 +604,8 @@ async function sendCmd(byte, label){
 /* ---------- connect ---------- */
 async function pickDevice(){
   return navigator.bluetooth.requestDevice({
-    filters: [ { namePrefix: NAME_PREFIX }, { services: [UUID.chatSvc] } ],
-    optionalServices: [ UUID.chatSvc, UUID.bcSvc, UUID.sensorSvc, UUID.motorSvc ],
+    filters: [ { namePrefix: NAME_PREFIX }, { services: [UUID.chatSvc] }, { manufacturerData: [ { companyIdentifier: 0xFFFF } ] } ],
+    optionalServices: [ UUID.chatSvc, UUID.bcSvc, UUID.sensorSvc, UUID.motorSvc, UUID.voiceSvc ],
   });
 }
 async function connectClicked(){
@@ -646,7 +657,7 @@ async function openGatt(){
   S.gattFound = ["chat"]; if (S.chState) S.gattFound.push("bconnection");
   await discoverExtras();
   S.connected = true; S.reconnectTries = 0; S.state = null; S.peerUp = false; S.peerInfo = null; S.peerRssi = null; S.listKind = "";
-  logMsg("sys", "Connected. Chat notifications on.");
+  logMsg("sys", "Connected. Chat notifications on." + (S.chVoiceW ? " Simian firmware: if asked, enter the pairing code (default 696969)." : ""));
   refreshUi();
   if (S.chState) setTimeout(() => sendCmd(CMD.STATUS, "status 's'"), 300);
 }
@@ -686,6 +697,7 @@ function onStateNotify(ev){
   const v = ev.target.value; const u = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
   raw("rx", "B_STATE", v);
   if (!u.length) return;
+  if (u.length > 3 && u[0] === 0x43 && u[1] === 0x46 && u[2] === 0x47) { onCfgReply(dec.decode(u)); return; }   // "CFG ..."
   const b = u[0];
   if (b === 0x52 && !(b in STATE_NAMES)) { return; } // 'R' ready marker, not a state
   if (!(b in STATE_NAMES)) { raw("er", "unknown state byte 0x" + b.toString(16)); return; }
@@ -852,12 +864,21 @@ async function discoverExtras(){
     catch(e1) { S.chMotor = await m.getCharacteristic(UUID.motorJoy); S.motorUuid = "0230bc9a"; }
     S.gattFound.push("motor");
   } catch(e){ raw("er", "motor service not found: " + e.message); }
-  const names = { chat:"Chat ABC0", bconnection:"Scan/link 0040bc9a", sensor:"Sensors 0020bc9a (" + Object.keys(S.sensChars).length + " of 8)", motor:"Motor 0030bc9a (" + (S.motorUuid || "?") + ")" };
+  S.chVoiceW = S.chVoiceN = null;
+  try {
+    const v = await S.server.getPrimaryService(UUID.voiceSvc);
+    S.chVoiceW = await v.getCharacteristic(UUID.voiceWrite);
+    S.chVoiceN = await v.getCharacteristic(UUID.voiceNotify);
+    S.chVoiceN.addEventListener("characteristicvaluechanged", (ev) => handleIncomingChat(dvBytes(ev.target.value)));
+    await S.chVoiceN.startNotifications();
+    S.gattFound.push("voice");
+  } catch(e){ S.chVoiceW = S.chVoiceN = null; raw("rx", "no voice service (stock firmware): voice goes over chat"); }
+  const names = { voice:"Voice ABD0", chat:"Chat ABC0", bconnection:"Scan/link 0040bc9a", sensor:"Sensors 0020bc9a (" + Object.keys(S.sensChars).length + " of 8)", motor:"Motor 0030bc9a (" + (S.motorUuid || "?") + ")" };
   $("gattMap").textContent = S.gattFound.map(k => names[k]).join(", ") + (S.gattFound.includes("sensor") ? "" : ", no sensor service") + (S.gattFound.includes("motor") ? "" : ", no motor service");
   renderSensors();
 }
 function clearExtras(){
-  S.sensChars = {}; S.chMotor = null; S.sens = {}; S.gattFound = [];
+  S.sensChars = {}; S.chMotor = null; S.sens = {}; S.gattFound = []; S.chVoiceW = S.chVoiceN = null;
   if ($("chkSensLive")) $("chkSensLive").checked = false;
   if ($("gattMap")) $("gattMap").textContent = "not connected";
   renderSensors();
@@ -1152,6 +1173,44 @@ $("teleEvery").value = localStorage.getItem("rfoxia_tele_every") || "2";
 $("teleEvery").onchange = () => { localStorage.setItem("rfoxia_tele_every", $("teleEvery").value); teleRestartTimer(); };
 $("chkWake").onchange = () => { if ($("chkWake").checked) wakeOn(); else wakeOff(); renderTele(); };
 $("btnCsv").onclick = downloadCsv;
+/* ---------- module settings (Simian firmware patch, module_config.h) ---------- */
+function onCfgReply(t){
+  raw("rx", "CFG " + t);
+  if (/^CFG OK/.test(t)) { logMsg("sys", "Module saved the setting and is restarting. Reconnecting..."); $("modInfo").textContent = "restarting"; return; }
+  if (/^CFG ERR/.test(t)) { logMsg("err", "Module refused: " + t.slice(8)); return; }
+  const m = /name=(.*) sec=(\w+) pin=(\w+) paired=(\w+)/.exec(t);
+  $("modInfo").textContent = m ? (m[1] + ", code pairing " + m[2] + ", code " + (m[3] === "default" ? "default (696969)" : "custom") + (isSerial() ? "" : ", this link " + (m[4] === "yes" ? "paired" : "not paired"))) : t;
+  if (m && !$("modName").value) $("modName").value = m[1];
+}
+async function cfgSend(kind, arg){
+  if (!S.connected) { logMsg("err", "Connect to the module first."); return; }
+  if (isSerial()) {
+    const line = kind === "name" ? "/name " + arg : kind === "pin" ? "/pin " + arg : kind === "sec" ? "/security " + (arg ? "on" : "off") : "/info";
+    return serWriteLine(line, "SERIAL " + line.split(" ")[0]).catch(e => logMsg("err", e.message));
+  }
+  if (!S.chState) { logMsg("err", "This module has no scan/link service, so it can't take settings."); return; }
+  const body = kind === "name" || kind === "pin" ? enc.encode(arg) : kind === "sec" ? new Uint8Array([arg ? 0x31 : 0x30]) : new Uint8Array(0);
+  const code = { name:CFG_CMD.NAME, pin:CFG_CMD.PIN, sec:CFG_CMD.SEC, info:CFG_CMD.INFO }[kind];
+  const u = new Uint8Array(1 + body.length); u[0] = code; u.set(body, 1);
+  try { await writeChar(S.chState, u, "B_STATE config " + kind); }
+  catch(e){ logMsg("err", "Setting not sent: " + e.message); return; }
+  if (kind !== "info") { S.userDisconnect = false; }   // module reboots; auto-reconnect picks it up
+  else setTimeout(() => { if ($("modInfo").textContent === "not read yet") $("modInfo").textContent = "no reply: stock firmware, or this link is not paired yet"; }, 2500);
+}
+$("btnModName").onclick = () => {
+  const v = $("modName").value.trim();
+  if (!v || enc.encode(v).length > 16 || /[^\x20-\x7e]/.test(v)) { logMsg("err", "Name: 1-16 plain characters (letters, digits, spaces, punctuation; no emoji)."); return; }
+  cfgSend("name", v);
+};
+$("btnModPin").onclick = () => {
+  const v = $("modPin").value.trim();
+  if (!/^\d{6}$/.test(v)) { logMsg("err", "Pairing code: exactly 6 digits."); return; }
+  if (!confirm("Change the pairing code to " + v + "? Every phone and PC will have to forget the module and pair again with the new code.")) return;
+  $("modPin").value = ""; cfgSend("pin", v);
+};
+$("btnSecOn").onclick  = () => { if (confirm("Turn code pairing ON? Phones and PCs must pair again with the code.")) cfgSend("sec", true); };
+$("btnSecOff").onclick = () => { if (confirm("Turn code pairing OFF? Anyone nearby could then connect to this module and read or send messages.")) cfgSend("sec", false); };
+$("btnModInfo").onclick = () => { $("modInfo").textContent = "not read yet"; cfgSend("info"); };
 $("btnTeleClear").onclick = () => { if (!confirm("Clear all " + TELE.rows.length + " telemetry log rows in this browser?")) return;
   TELE.rows = []; TELE.tx = TELE.rx = TELE.lost = 0; TELE.lastSeq = TELE.lastRx = null; localStorage.removeItem(TELE_KEY); renderTele(); };
 document.addEventListener("visibilitychange", () => {
@@ -1449,12 +1508,12 @@ function voiceStatus(t){ $("voiceStatus").textContent = t; }
 function voiceSendBytes(u){
   if (VOICE.inflight > 6){ VOICE.dropped++; return; }      // the link is behind: drop instead of building delay
   VOICE.inflight++;
-  writeChar(S.chWrite, u, "VOICE", { gap:0, quiet:true })
+  writeChar(S.chVoiceW || S.chWrite, u, "VOICE", { gap:0, quiet:true })
     .catch(e => raw("er", "voice write " + e.message))
     .finally(() => { VOICE.inflight--; });
 }
 function voiceSendFrame(bytes){
-  const room = MAX_BYTES - VOICE.HDR, count = Math.ceil(bytes.length / room);
+  const room = (S.chVoiceW ? VOICE_CH_MAX : MAX_BYTES) - VOICE.HDR, count = Math.ceil(bytes.length / room);
   if (count > 15){ VOICE.dropped++; return; }
   const seq = VOICE.seq; VOICE.seq = (VOICE.seq + 1) & 0xff;
   for (let i = 0; i < count; i++){
@@ -1737,6 +1796,7 @@ function serLine(bytes){
   if (line.startsWith("PH> ")) { logMsg("sys", "module's own phone/PC sent: " + line.slice(4)); return; }
   if (line.startsWith("# ") || line === "#" || line.startsWith("#")) { debugLine(line); return; }
   if (line.startsWith("TX> ")) return;
+  if (line.startsWith("CFG ")) { onCfgReply(line); return; }
   if (line.startsWith("OK sent")) { serSettle(true); return; }
   if (line.startsWith("ERR")) {
     const msg = line.slice(4);
