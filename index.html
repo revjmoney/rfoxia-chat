@@ -1,0 +1,889 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RFOXiA PC Chat (Bluetooth + Serial)</title>
+<style>
+  :root { --bg:#07090b; --panel:#0d1216; --line:#1d2a30; --fg:#c8e6d0; --dim:#6f8a7a;
+          --acc:#39ff88; --amber:#ffb638; --red:#ff4d5e; --cyan:#3fd8ff; --me:#163024; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font:13px/1.4 Consolas,"Cascadia Mono","Courier New",monospace; }
+  body { display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:10px; padding:6px 10px; border-bottom:1px solid var(--line);
+    background:#0a0f12; flex-wrap:wrap; }
+  h1 { font-size:15px; margin:0; color:var(--acc); letter-spacing:2px; text-shadow:0 0 6px #39ff8866; }
+  h1 small { color:var(--dim); letter-spacing:0; font-weight:normal; }
+  .pill { padding:1px 7px; border:1px solid var(--line); border-radius:9px; font-size:12px; color:var(--dim); }
+  .pill.on { color:var(--acc); border-color:var(--acc); }
+  .pill.warn { color:var(--amber); border-color:var(--amber); }
+  button, select { background:#111a1f; color:var(--fg); border:1px solid #2a3d45; padding:4px 9px;
+    font:inherit; cursor:pointer; border-radius:2px; }
+  button:hover:not(:disabled) { border-color:var(--acc); color:var(--acc); }
+  button:disabled { opacity:.4; cursor:default; }
+  button.danger:hover:not(:disabled) { border-color:var(--red); color:var(--red); }
+  label.chk { color:var(--dim); font-size:12px; display:inline-flex; gap:4px; align-items:center; cursor:pointer; }
+  main { flex:1; display:grid; grid-template-columns: 270px 1fr; min-height:0; }
+  aside { border-right:1px solid var(--line); padding:8px; overflow:auto; background:var(--panel); }
+  aside h2 { font-size:12px; color:var(--cyan); margin:10px 0 4px; letter-spacing:1px; }
+  aside h2:first-child { margin-top:0; }
+  .row { display:flex; gap:5px; flex-wrap:wrap; margin-bottom:5px; }
+  .dev { border:1px solid var(--line); padding:4px 6px; margin-bottom:4px; display:flex; justify-content:space-between; gap:6px; align-items:center; }
+  .dev .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dev .meta { color:var(--dim); font-size:11px; }
+  .dev.rf { border-left:3px solid var(--acc); }
+  .kv { color:var(--dim); font-size:12px; } .kv b { color:var(--fg); font-weight:normal; }
+  section.chat { display:flex; flex-direction:column; min-height:0; }
+  #log { flex:1; overflow:auto; padding:8px 10px; }
+  .msg { margin:2px 0; white-space:pre-wrap; word-break:break-word; }
+  .msg .t { color:var(--dim); font-size:11px; margin-right:6px; }
+  .msg.me { color:#9dffbe; } .msg.them { color:var(--cyan); }
+  .msg.sys { color:var(--dim); font-style:italic; } .msg.err { color:var(--red); }
+  .msg .st { color:var(--dim); font-size:11px; margin-left:6px; }
+  .msg .st.ok { color:var(--acc); }
+  .compose { border-top:1px solid var(--line); padding:6px 10px; display:flex; gap:6px; align-items:flex-end; background:#0a0f12; }
+  textarea { flex:1; resize:none; height:48px; background:#05080a; color:var(--fg); border:1px solid #2a3d45;
+    font:inherit; padding:5px; }
+  textarea:focus { outline:none; border-color:var(--acc); }
+  .counter { min-width:120px; text-align:right; font-size:12px; color:var(--dim); }
+  .counter.over { color:var(--amber); } .counter.bad { color:var(--red); }
+  #rawWrap { border-top:1px solid var(--line); background:#050708; }
+  #rawWrap .bar { display:flex; gap:8px; align-items:center; padding:3px 10px; color:var(--dim); font-size:12px; cursor:pointer; }
+  #raw { height:130px; overflow:auto; padding:2px 10px 6px; font-size:11.5px; color:#8fb39c; }
+  #raw .tx { color:var(--amber); } #raw .rx { color:var(--cyan); } #raw .er { color:var(--red); }
+  .note { color:var(--dim); font-size:11.5px; margin-top:6px; }
+  body.serial .bleOnly { display:none !important; }
+  body:not(.serial) .serOnly { display:none !important; }
+  #mode { border-color:var(--cyan); color:var(--cyan); }
+  .dev { cursor:pointer; }
+  .dev:hover { border-color:var(--acc); }
+  .dev.linked { border-color:var(--acc); background:#0f2218; }
+  #stState.on { color:var(--acc); border-color:var(--acc); }
+  #stState.warn { color:var(--amber); border-color:var(--amber); }
+  #stState.bad { color:var(--red); border-color:var(--red); }
+  .sens { display:grid; grid-template-columns:auto 1fr; gap:1px 8px; font-size:12px; }
+  .sens .k { color:var(--dim); } .sens .v { color:var(--fg); word-break:break-word; }
+  .sens .v small { color:var(--dim); }
+  #debugWrap { border-top:1px solid var(--line); background:#050708; }
+  #debugWrap .bar { display:flex; gap:8px; align-items:center; padding:3px 10px; color:var(--dim); font-size:12px; cursor:pointer; }
+  #dbg { height:110px; overflow:auto; padding:2px 10px 6px; font-size:11.5px; color:#b9a36f; white-space:pre-wrap; }
+  #banner { display:none; padding:5px 10px; background:#3a1015; color:#ffb3ba; border-bottom:1px solid var(--red); }
+</style>
+</head>
+<body>
+<header>
+  <h1>RFOX<span style="color:var(--cyan)">i</span>A <small>// PC CHAT · MultiNav Pro+</small></h1>
+  <select id="mode" title="How this PC talks to the module">
+    <option value="ble">Bluetooth (Web Bluetooth)</option>
+    <option value="serial">Serial (USB-UART bridge)</option>
+  </select>
+  <select id="baud" class="serOnly" title="Serial baud rate (bridge firmware default 115200)">
+    <option>9600</option><option>19200</option><option>38400</option><option>57600</option>
+    <option selected>115200</option><option>230400</option>
+  </select>
+  <span id="stPc" class="pill">PC link: offline</span>
+  <span id="stPeer" class="pill">Far module: none</span>
+  <span id="stState" class="pill" title="Dual role state reported by the module">state: ?</span>
+  <span id="stRssi" class="pill serOnly" title="Far module RSSI from /status">RSSI: ?</span>
+  <span style="flex:1"></span>
+  <button id="btnConnect">Connect module</button>
+  <button id="btnDisconnect" class="danger" disabled>Disconnect</button>
+</header>
+<div id="banner"></div>
+<main>
+  <aside>
+    <h2>FAR MODULES</h2>
+    <div class="row">
+      <button id="btnScan" disabled>Scan for far modules</button>
+      <button id="btnList" class="serOnly" disabled title="Send /list: print the last scan again">Last list</button>
+      <button id="btnPeerInfo" class="bleOnly" disabled title="Send 'c' while linked: the module answers with the linked far module's name, address and RSSI">Linked far info</button>
+      <button id="btnPeerDisc" class="danger" disabled>Drop far link</button>
+    </div>
+    <div class="kv" id="kvPeer">Linked far module: <b>-</b></div>
+    <label class="chk"><input type="checkbox" id="chkAll"> show non-RFOXiA devices too</label>
+    <div id="devs" style="margin-top:6px"><div class="note">Not scanned yet.</div></div>
+    <div class="note" id="listNote"></div>
+    <div class="note">The module scans for about 2 s. Selection is rejected while it is still scanning.</div>
+
+    <h2>OPTIONS</h2>
+    <label class="chk"><input type="checkbox" id="chkSplit" checked> split long messages into 50-byte parts</label><br>
+    <label class="chk"><input type="checkbox" id="chkAck" checked> send ACK receipts (like the phone app)</label><br>
+    <span class="bleOnly"><label class="chk"><input type="checkbox" id="chkReconn" checked> auto-reconnect after a drop</label><br>
+    <label class="chk"><input type="checkbox" id="chkFallback"> if writes fail, try write-with-response</label></span>
+    <span class="serOnly"><label class="chk"><input type="checkbox" id="chkDebug"> module debug log (/debug on, shows in the debug pane)</label></span>
+    <div class="kv" style="margin-top:6px">Local module: <b id="kvLocal">-</b></div>
+    <div class="kv">Nickname: <input id="nick" maxlength="16" style="width:90px;background:#05080a;color:var(--fg);border:1px solid #2a3d45;font:inherit"></div>
+
+    <span class="bleOnly">
+    <h2>SENSORS (LOCAL MODULE)</h2>
+    <div class="row">
+      <button id="btnSensRead" disabled>Read sensors</button>
+      <label class="chk"><input type="checkbox" id="chkSensLive" disabled> live updates</label>
+    </div>
+    <div class="row">
+      <span class="kv">Sensor view:</span>
+      <button class="btnView" data-view="0" disabled title="'v' 0: Map view, environmental sensors about 1 Hz">Map</button>
+      <button class="btnView" data-view="1" disabled title="'v' 1: 3D view, motion sensors about 10 Hz">3D</button>
+      <button class="btnView" data-view="2" disabled title="'v' 2: Cam view">Cam</button>
+    </div>
+    <div class="sens" id="sensBox"><span class="k">status</span><span class="v" id="sensStatus">not connected</span></div>
+    <div class="note">Values come from the local module's sensor service. Bare modules may have no sensors fitted; then the values stay zero.</div>
+
+    <h2>MOTOR / SPI COMMAND</h2>
+    <div class="row">
+      <input id="motorCmd" placeholder="hex, e.g. 41 31" maxlength="14" style="width:120px;background:#05080a;color:var(--fg);border:1px solid #2a3d45;font:inherit;padding:3px">
+      <button id="btnMotor" disabled>Send to SPI</button>
+    </div>
+    <div class="note">Writes the motor service command characteristic. The firmware copies up to 5 bytes and sends the first 2 over SPI2.</div>
+
+    <h2>GATT SERVICES FOUND</h2>
+    <div class="kv" id="gattMap">not connected</div>
+    </span>
+
+    <h2>MANUAL COMMAND</h2>
+    <div class="row">
+      <input id="manual" placeholder="hex, e.g. 63 or 00" style="width:120px;background:#05080a;color:var(--fg);border:1px solid #2a3d45;font:inherit;padding:3px">
+      <select id="manualTarget" class="bleOnly"><option value="state">B_STATE</option><option value="chat">CHAT write</option></select>
+      <button id="btnManual" disabled>Send</button>
+    </div>
+    <div class="row"><button id="btnStatus" disabled>Query state</button><button id="btnHelp" class="serOnly" disabled title="Send /help">Help</button></div>
+    <div class="note serOnly">Serial mode: the manual box sends a raw line, e.g. /status, /scan, /list, /link 1, /drop, /debug on, /help.</div>
+  </aside>
+
+  <section class="chat">
+    <div id="log"></div>
+    <div class="compose">
+      <textarea id="msg" placeholder="Type a message. Enter sends, Shift+Enter adds a line." disabled></textarea>
+      <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
+        <div id="counter" class="counter">0 / 50 bytes</div>
+        <button id="btnSend" disabled>Send</button>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="debugWrap" class="serOnly">
+  <div class="bar" id="dbgToggle"><span id="dbgArrow">&#9656;</span> MODULE DEBUG LOG <span id="dbgCount" class="pill">0</span> <span style="flex:1"></span>
+    <button id="btnDbgClear" style="padding:1px 6px">clear</button>
+    <button id="btnDbgCopy" style="padding:1px 6px">copy</button></div>
+  <div id="dbg" style="display:none"></div>
+</div>
+<div id="rawWrap">
+  <div class="bar" id="rawToggle"><span id="rawArrow">▾</span> RAW HEX LOG <span style="flex:1"></span>
+    <button id="btnRawClear" style="padding:1px 6px">clear</button>
+    <button id="btnRawCopy" style="padding:1px 6px">copy</button></div>
+  <div id="raw"></div>
+</div>
+
+<script>
+"use strict";
+/* RFOXiA MultiNav Pro+ PC chat. Protocol from firmware V2.5 source; see PROTOCOL.md. */
+
+const UUID = {
+  chatSvc:   "0000abc0-0000-1000-8000-00805f9b34fb",
+  chatWrite: "0000abc1-0000-1000-8000-00805f9b34fb",
+  chatNotify:"0000abc2-0000-1000-8000-00805f9b34fb",
+  bcSvc:     "0040bc9a-7856-3412-7856-341278563412",
+  bcState:   "0140bc9a-7856-3412-7856-341278563412",
+  bcList:    "0240bc9a-7856-3412-7856-341278563412",
+  sensorSvc: "0020bc9a-7856-3412-7856-341278563412",
+  motorSvc:  "0030bc9a-7856-3412-7856-341278563412",
+  motorCmd:  "0130bc9a-7856-3412-7856-341278563412",
+};
+/* Sensor service 0020bc9a characteristics (sensor_server.c:103-111), all READ + NOTIFY. */
+const SENSORS = [
+  { key:"temp",  name:"Temp",     uuid:"0122bc9a-7856-3412-7856-341278563412" },
+  { key:"hum",   name:"Humidity", uuid:"0222bc9a-7856-3412-7856-341278563412" },
+  { key:"prs",   name:"Pressure", uuid:"0320bc9a-7856-3412-7856-341278563412" },
+  { key:"aqi",   name:"Air (AQI)",uuid:"0123bc9a-7856-3412-7856-341278563412" },
+  { key:"gnss",  name:"GNSS",     uuid:"0124bc9a-7856-3412-7856-341278563412" },
+  { key:"accel", name:"Accel",    uuid:"0125bc9a-7856-3412-7856-341278563412" },
+  { key:"gyro",  name:"Gyro",     uuid:"0225bc9a-7856-3412-7856-341278563412" },
+  { key:"mag",   name:"Mag",      uuid:"0325bc9a-7856-3412-7856-341278563412" },
+];
+const NAME_PREFIX = "RFOXiA";
+const MAX_BYTES = 50;           // CHAT_MESSAGE_MAX_SIZE, chat_server.h:34
+const CMD = { SCAN: 0x63, DISCONNECT_PEER: 0x64, STATUS: 0x73 }; // 'c', 'd', 's'
+const STATE_NAMES = {0:"IDLE",1:"PHONE_CONNECTED",2:"SCANNING",3:"PEER_FOUND",4:"CONNECTING",5:"PEER_CONNECTED",6:"DUAL_ACTIVE",0xFF:"ERROR"};
+
+const $ = (id) => document.getElementById(id);
+const enc = new TextEncoder();
+const dec = new TextDecoder("utf-8", { fatal:false });
+
+const S = {
+  device:null, server:null, chWrite:null, chNotify:null, chState:null, chList:null,
+  connected:false, userDisconnect:false, reconnectTimer:null, reconnectTries:0,
+  state:null, peerUp:false, scanning:false, scanTimer:null, list:[], listPeerQuery:false,
+  sent:[], sendChain:Promise.resolve(),
+  peerInfo:null, peerRssi:null, listKind:"", sens:{}, sensChars:{}, chMotor:null, gattFound:[], dbgCount:0,
+};
+
+/* ---------- mode (Bluetooth / Serial) ---------- */
+let MODE = localStorage.getItem("rfoxia_mode") === "serial" ? "serial" : "ble";
+const isSerial = () => MODE === "serial";
+const SER = { port:null, reader:null, writer:null, buf:[], reading:false, pending:[], devTmp:[] };
+
+/* ---------- helpers ---------- */
+function ts(d=new Date()){ return d.toTimeString().slice(0,8); }
+function hex(buf){ const u = buf instanceof Uint8Array ? buf : new Uint8Array(buf.buffer||buf, buf.byteOffset||0, buf.byteLength ?? buf.length);
+  return Array.from(u, b=>b.toString(16).padStart(2,"0")).join(" "); }
+function byteLen(s){ return enc.encode(s).length; }
+function banner(t){ const b=$("banner"); b.style.display = t ? "block":"none"; b.textContent = t||""; }
+
+function logMsg(kind, text, extra){
+  const d = document.createElement("div"); d.className = "msg " + kind;
+  const t = document.createElement("span"); t.className="t"; t.textContent = ts(); d.appendChild(t);
+  const who = kind==="me" ? (($("nick").value.trim()||"PC") + " > ") : kind==="them" ? "FAR > " : "";
+  d.appendChild(document.createTextNode(who + text));
+  if (extra){ const s=document.createElement("span"); s.className="st"; s.textContent=extra; d.appendChild(s); }
+  $("log").appendChild(d); $("log").scrollTop = $("log").scrollHeight;
+  return d;
+}
+function raw(dir, label, data){
+  const d = document.createElement("div"); d.className = dir;
+  const h = data ? hex(data) : "";
+  let asc = "";
+  if (data){ const u = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    asc = Array.from(u, b => (b>=32 && b<127) ? String.fromCharCode(b) : ".").join(""); }
+  d.textContent = ts() + " " + (dir==="tx"?"TX":dir==="rx"?"RX":"!!") + " " + label + (data ? " [" + data.byteLength + "] " + h + "  |" + asc + "|" : "");
+  $("raw").appendChild(d);
+  while ($("raw").childNodes.length > 1000) $("raw").removeChild($("raw").firstChild);
+  $("raw").scrollTop = $("raw").scrollHeight;
+}
+
+function splitUtf8(str, max){
+  const parts=[]; let cur=""; let curLen=0;
+  for (const ch of str){ const n = byteLen(ch);
+    if (curLen + n > max){ if (cur) parts.push(cur); cur = ch; curLen = n; }
+    else { cur += ch; curLen += n; } }
+  if (cur) parts.push(cur);
+  return parts;
+}
+
+/* djb2, 32-bit. Docs: ACK:<8 hex chars of djb2 hash of the UTF-8 bytes>. Case/seed unverified. */
+function djb2hex(bytes){
+  let h = 5381;
+  for (const b of bytes) h = (Math.imul(h, 33) + b) >>> 0;
+  return h.toString(16).padStart(8,"0");
+}
+
+/* ---------- UI state ---------- */
+function refreshUi(){
+  const c = S.connected;
+  document.body.classList.toggle("serial", isSerial());
+  $("mode").value = MODE; $("mode").disabled = c || !!S.reconnectTimer; $("baud").disabled = c;
+  $("btnConnect").textContent = isSerial() ? "Open serial port" : "Connect module";
+  $("manual").placeholder = isSerial() ? "line, e.g. /status" : "hex, e.g. 63 or 00";
+  $("stPc").textContent = (isSerial() ? "Serial: " : "PC link: ") + (c ? "connected" : (S.reconnectTimer ? "reconnecting" : "offline"));
+  $("stPc").className = "pill" + (c ? " on" : "");
+  const peer = c && (S.peerUp || S.state === 6);
+  $("stPeer").textContent = "Far module: " + (peer ? "linked" : (S.state===4 ? "connecting" : "none"));
+  $("stPeer").className = "pill" + (peer ? " on" : (S.state===4 ? " warn" : ""));
+  const sname = S.state===null ? "?" : (S.state + " " + (STATE_NAMES[S.state]||("0x"+S.state.toString(16))));
+  $("stState").textContent = "state: " + sname;
+  $("stState").className = "pill" + (!c || S.state===null ? "" : (S.state===6 || (isSerial() && S.state===5 && S.peerUp)) ? " on" : S.state===0xFF ? " bad" : (S.state===2 || S.state===4) ? " warn" : "");
+  $("stState").title = "0 IDLE, 1 PHONE_CONNECTED, 2 SCANNING, 3 PEER_FOUND, 4 CONNECTING, 5 PEER_CONNECTED, 6 DUAL_ACTIVE, 255 ERROR";
+  $("stRssi").textContent = "RSSI: " + (c && S.peerUp && S.peerRssi!==null ? S.peerRssi + " dBm" : "?");
+  $("stRssi").className = "pill serOnly" + (c && S.peerUp && S.peerRssi!==null ? " on" : "");
+  const pi = S.peerInfo;
+  $("kvPeer").innerHTML = "";
+  $("kvPeer").appendChild(document.createTextNode("Linked far module: "));
+  const pb = document.createElement("b");
+  pb.textContent = !c ? "-" : peer ? ((pi && pi.name) || "linked") + (pi && pi.mac ? "  " + pi.mac : "") + ((pi && pi.rssi!==undefined && pi.rssi!==null) ? "  " + pi.rssi + " dBm" : (S.peerRssi!==null ? "  " + S.peerRssi + " dBm" : "")) : "none";
+  $("kvPeer").appendChild(pb);
+  $("btnConnect").disabled = c;
+  $("btnDisconnect").disabled = isSerial() ? !c : (!c && !S.device);
+  for (const id of ["btnScan","btnStatus","btnManual","msg","btnSend","btnList","btnHelp"]) $(id).disabled = !c;
+  $("btnPeerDisc").disabled = !c;
+  $("btnPeerInfo").disabled = !c || !S.chState || !(S.peerUp || S.state===6);
+  $("btnScan").disabled = !c || S.scanning || S.state===4;
+  const sensOk = c && !isSerial() && S.gattFound.includes("sensor");
+  $("btnSensRead").disabled = !sensOk; $("chkSensLive").disabled = !sensOk;
+  for (const b of document.querySelectorAll(".btnView")) b.disabled = !(c && !isSerial() && (S.chState || S.chMotor));
+  $("btnMotor").disabled = !(c && !isSerial() && S.chMotor);
+}
+function renderList(){
+  const box = $("devs"); box.innerHTML = "";
+  const showAll = $("chkAll").checked;
+  const linked = S.connected && (S.peerUp || S.state === 6);
+  const peerList = S.listKind === "peer";
+  const items = S.list.filter(d => showAll || /rfoxia/i.test(d.name) || peerList);
+  $("listNote").textContent = peerList ? "This list is the linked far module's info (name, address, RSSI), sent because 'c' was asked while linked." : "";
+  if (!S.list.length){ box.innerHTML = '<div class="note">No devices in the last list.</div>'; return; }
+  if (!items.length){ box.innerHTML = '<div class="note">' + S.list.length + ' named device(s) found, none named RFOXiA. Tick the box to show all.</div>'; return; }
+  for (const d of items){
+    const isLinked = (peerList && S.list.length === 1) || (linked && S.peerInfo && S.peerInfo.mac && S.peerInfo.mac === d.mac);
+    const el = document.createElement("div"); el.className = "dev" + (/rfoxia/i.test(d.name) ? " rf" : "") + (isLinked ? " linked" : "");
+    const left = document.createElement("div");
+    const nm = document.createElement("div"); nm.className="nm"; nm.textContent = "[" + d.index + "] " + (d.name || "(no name)"); left.appendChild(nm);
+    const meta = document.createElement("div"); meta.className="meta"; meta.textContent = d.mac + "  " + d.rssi + " dBm"; left.appendChild(meta);
+    el.appendChild(left);
+    const b = document.createElement("button");
+    if (isLinked){ b.textContent = "linked"; b.disabled = true; }
+    else {
+      b.textContent = "Link";
+      b.disabled = !S.connected || linked || S.scanning || S.state === 4;
+      b.onclick = (e) => { e.stopPropagation(); connectFar(d.index); };
+      el.title = b.disabled ? "" : "Click to link to this module";
+      el.onclick = () => { if (!b.disabled) connectFar(d.index); };
+    }
+    el.appendChild(b); box.appendChild(el);
+  }
+}
+
+/* ---------- GATT writes (serialized) ---------- */
+function writeChar(ch, bytes, label){
+  const run = async () => {
+    raw("tx", label, bytes);
+    try {
+      if ($("chkFallback").checked && ch.writeValueWithResponse) await ch.writeValueWithResponse(bytes);
+      else if (ch.writeValueWithoutResponse) await ch.writeValueWithoutResponse(bytes);
+      else await ch.writeValue(bytes);
+    } catch (e) {
+      if (!$("chkFallback").checked && ch.writeValueWithResponse) {
+        raw("er", label + " write-without-response failed (" + e.message + "), retrying with response");
+        await ch.writeValueWithResponse(bytes);
+      } else throw e;
+    }
+    await new Promise(r => setTimeout(r, 40));
+  };
+  S.sendChain = S.sendChain.then(run, run);
+  return S.sendChain;
+}
+async function sendCmd(byte, label){
+  if (isSerial()){
+    const line = byte === CMD.SCAN ? "/scan" : byte === CMD.DISCONNECT_PEER ? "/drop" : byte === CMD.STATUS ? "/status" : ("/link " + byte);
+    return serWriteLine(line, "SERIAL " + label).catch(e => logMsg("err", "Serial write failed: " + e.message));
+  }
+  if (!S.connected || !S.chState) return;
+  try { await writeChar(S.chState, new Uint8Array([byte]), "B_STATE " + label); }
+  catch(e){ logMsg("err", "Command " + label + " failed: " + e.message); raw("er", label + " " + e.message); }
+}
+
+/* ---------- connect ---------- */
+async function pickDevice(){
+  return navigator.bluetooth.requestDevice({
+    filters: [ { namePrefix: NAME_PREFIX }, { services: [UUID.chatSvc] } ],
+    optionalServices: [ UUID.chatSvc, UUID.bcSvc, UUID.sensorSvc, UUID.motorSvc ],
+  });
+}
+async function connectClicked(){
+  banner("");
+  if (!navigator.bluetooth){
+    banner("Web Bluetooth is not available here. Use Chrome or Edge on Windows with Bluetooth turned on, opened from http://localhost (run serve.bat) or directly as a file.");
+    return;
+  }
+  try {
+    const dev = await pickDevice();
+    attachDevice(dev);
+    await openGatt();
+  } catch(e){
+    if (e.name !== "NotFoundError") { logMsg("err", "Connect failed: " + e.message); raw("er", "connect " + e.message); }
+  }
+}
+function attachDevice(dev){
+  if (S.device !== dev){
+    if (S.device) S.device.removeEventListener("gattserverdisconnected", onDisconnected);
+    S.device = dev;
+    dev.addEventListener("gattserverdisconnected", onDisconnected);
+  }
+  $("kvLocal").textContent = dev.name || "(unnamed)";
+}
+async function openGatt(){
+  logMsg("sys", "Connecting to " + (S.device.name || "module") + "...");
+  S.server = await S.device.gatt.connect();
+  let chat;
+  try { chat = await S.server.getPrimaryService(UUID.chatSvc); }
+  catch(e){ throw new Error("Chat service ABC0 not found. Is this an RFOXiA module running V2.x firmware? (" + e.message + ")"); }
+  S.chWrite  = await chat.getCharacteristic(UUID.chatWrite);
+  S.chNotify = await chat.getCharacteristic(UUID.chatNotify);
+  S.chNotify.addEventListener("characteristicvaluechanged", onChatNotify);
+  await S.chNotify.startNotifications();
+  raw("rx", "subscribed CHAT notify ABC2");
+  try {
+    const bc = await S.server.getPrimaryService(UUID.bcSvc);
+    S.chState = await bc.getCharacteristic(UUID.bcState);
+    S.chList  = await bc.getCharacteristic(UUID.bcList);
+    S.chState.addEventListener("characteristicvaluechanged", onStateNotify);
+    S.chList.addEventListener("characteristicvaluechanged", onListNotify);
+    await S.chState.startNotifications();
+    await S.chList.startNotifications();
+    raw("rx", "subscribed B_STATE 4001 + B_LIST 4002");
+  } catch(e){
+    S.chState = S.chList = null;
+    logMsg("err", "BConnection service not found; far-module scan/link unavailable. Chat may still work if the far link is already up. (" + e.message + ")");
+  }
+  S.gattFound = ["chat"]; if (S.chState) S.gattFound.push("bconnection");
+  await discoverExtras();
+  S.connected = true; S.reconnectTries = 0; S.state = null; S.peerUp = false; S.peerInfo = null; S.peerRssi = null; S.listKind = "";
+  logMsg("sys", "Connected. Chat notifications on.");
+  refreshUi();
+  if (S.chState) setTimeout(() => sendCmd(CMD.STATUS, "status 's'"), 300);
+}
+
+function onDisconnected(){
+  const wasConnected = S.connected;
+  S.connected = false; S.scanning = false; S.peerUp = false; S.state = null;
+  S.chWrite = S.chNotify = S.chState = S.chList = null;
+  clearExtras();
+  if (wasConnected) logMsg("sys", "Module disconnected.");
+  refreshUi();
+  if (!S.userDisconnect && $("chkReconn").checked && S.device) scheduleReconnect();
+}
+function scheduleReconnect(){
+  if (S.reconnectTimer) return;
+  S.reconnectTries++;
+  const delay = Math.min(15000, 1500 * S.reconnectTries);
+  logMsg("sys", "Reconnecting in " + (delay/1000).toFixed(1) + " s (attempt " + S.reconnectTries + ")...");
+  S.reconnectTimer = setTimeout(async () => {
+    S.reconnectTimer = null;
+    if (S.userDisconnect || S.connected) { refreshUi(); return; }
+    try { await openGatt(); logMsg("sys", "Reconnected. If the far link dropped too, scan and link again."); }
+    catch(e){ raw("er", "reconnect " + e.message); if (S.reconnectTries < 20) scheduleReconnect(); else logMsg("err", "Gave up reconnecting. Click Connect module."); }
+    refreshUi();
+  }, delay);
+  refreshUi();
+}
+async function disconnectClicked(){
+  S.userDisconnect = true;
+  if (S.reconnectTimer){ clearTimeout(S.reconnectTimer); S.reconnectTimer = null; }
+  try { if (S.device && S.device.gatt.connected) S.device.gatt.disconnect(); } catch(e){}
+  S.connected = false; refreshUi();
+}
+
+/* ---------- notifications ---------- */
+function onStateNotify(ev){
+  const v = ev.target.value; const u = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+  raw("rx", "B_STATE", v);
+  if (!u.length) return;
+  const b = u[0];
+  if (b === 0x52 && !(b in STATE_NAMES)) { return; } // 'R' ready marker, not a state
+  if (!(b in STATE_NAMES)) { raw("er", "unknown state byte 0x" + b.toString(16)); return; }
+  const prev = S.state; S.state = b;
+  if (b === 6) S.peerUp = true;
+  if (b === 1 || b === 0) { if (S.peerUp) logMsg("sys", "Far module link is down."); S.peerUp = false; S.peerInfo = null; }
+  if (b === 5) S.peerUp = true;
+  if (b === 2) S.scanning = true;
+  if (prev === 2 && b !== 2) S.scanning = false;
+  if (prev !== b) logMsg("sys", "Module state: " + STATE_NAMES[b]);
+  refreshUi(); renderList();
+}
+function parseList(v){
+  const u = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+  const out = []; if (!u.length) return out;
+  const count = u[0]; let p = 1;
+  for (let i = 0; i < count; i++){
+    if (p >= u.length) break;
+    const nl = u[p++];
+    if (p + nl + 7 > u.length){ raw("er", "device list truncated at entry " + i); break; }
+    const name = dec.decode(u.slice(p, p+nl)); p += nl;
+    const mac = Array.from(u.slice(p, p+6), b => b.toString(16).padStart(2,"0").toUpperCase()).join(":"); p += 6;
+    const rssi = u[p++] - 128;
+    out.push({ index:i, name, mac, rssi });
+  }
+  return out;
+}
+function onListNotify(ev){
+  const v = ev.target.value;
+  raw("rx", "B_LIST", v);
+  S.list = parseList(v);
+  S.listPeerQuery = S.peerUp || S.state === 6;
+  S.listKind = S.listPeerQuery ? "peer" : "scan";
+  if (S.listPeerQuery && S.list.length){ S.peerInfo = Object.assign({}, S.list[0]); }
+  S.scanning = false; clearTimeout(S.scanTimer);
+  logMsg("sys", "Device list received: " + S.list.length + " device(s)" + (S.listPeerQuery ? " (linked far module info)" : "") + ".");
+  refreshUi(); renderList();
+}
+function onChatNotify(ev){
+  const v = ev.target.value;
+  raw("rx", "CHAT ABC2", v);
+  handleIncomingChat(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+}
+function sendAckBytes(ack){
+  if (isSerial()) return serSendChatPart(dec.decode(ack));   // tracked so its OK line is not credited to a chat part
+  return writeChar(S.chWrite, ack, "CHAT ACK");
+}
+function handleIncomingChat(u){
+  const text = dec.decode(u);
+  const m = /^ACK:([0-9a-fA-F]{8})\s*$/.exec(text);
+  if (m){
+    const h = m[1].toLowerCase();
+    const hit = S.sent.find(s => s.hash === h && !s.acked);
+    if (hit){ hit.acked = true; const st = hit.el.querySelector(".st"); if (st){ st.textContent = "✓✓ delivered"; st.className = "st ok"; } }
+    else raw("rx", "ACK for unknown/already-acked hash " + h);
+    return;
+  }
+  logMsg("them", text);
+  if ($("chkAck").checked && !text.startsWith("SENSOR:") && S.connected){
+    const ack = enc.encode("ACK:" + djb2hex(u));
+    sendAckBytes(ack).catch(e => raw("er", "ACK send failed " + e.message));
+  }
+}
+
+/* ---------- far modules ---------- */
+async function scanFar(){
+  if (!isSerial() && !S.chState){ logMsg("err", "Scan needs the BConnection service, which was not found."); return; }
+  S.scanning = true; refreshUi();
+  logMsg("sys", "Asking the module to scan for far modules (~2 s)...");
+  await sendCmd(CMD.SCAN, "scan 'c'");
+  clearTimeout(S.scanTimer);
+  S.scanTimer = setTimeout(() => { if (S.scanning){ S.scanning = false; logMsg("sys", "No list arrived after the scan. Try again (5 s cooldown between scans) or check the raw log."); refreshUi(); } }, 6000);
+}
+async function connectFar(index){
+  if (S.state === 2){ logMsg("err", "Module is still scanning; wait for the list."); return; }
+  if (!isSerial() && !S.list.length){ logMsg("err", "Scan first; the module rejects a link while its list is empty."); return; }
+  if (S.peerUp || S.state === 6){ logMsg("err", "A far module is already linked. Drop the far link first."); return; }
+  logMsg("sys", "Linking to far module #" + index + (isSerial() ? " (/link " + index + ")" : " (raw index byte 0x" + (index & 0xff).toString(16).padStart(2,"0") + ")") + "...");
+  await sendCmd(index & 0xff, "select device #" + index);
+}
+async function dropFar(){
+  logMsg("sys", "Dropping far module link...");
+  await sendCmd(CMD.DISCONNECT_PEER, "disconnect peer 'd'");
+}
+
+/* ---------- chat send ---------- */
+function updateCounter(){
+  const n = byteLen($("msg").value);
+  const c = $("counter");
+  if (n <= MAX_BYTES){ c.textContent = n + " / 50 bytes"; c.className = "counter"; }
+  else {
+    const parts = splitUtf8($("msg").value, MAX_BYTES).length;
+    if ($("chkSplit").checked){ c.textContent = n + " bytes, sends as " + parts + " parts"; c.className = "counter over"; }
+    else { c.textContent = n + " / 50 bytes, too long"; c.className = "counter bad"; }
+  }
+}
+async function sendChat(){
+  let text = $("msg").value.replace(/\r/g, "");
+  if (isSerial()) text = text.replace(/\n/g, " ");   // one line = one message on the bridge
+  if (!text.trim() || !S.connected) return;
+  const n = byteLen(text);
+  let parts = [text];
+  if (n > MAX_BYTES){
+    if (!$("chkSplit").checked){ logMsg("err", "Message is " + n + " bytes; the limit is 50. Shorten it or turn splitting on."); return; }
+    parts = splitUtf8(text, MAX_BYTES);
+  }
+  if (!(S.peerUp || S.state === 6)) logMsg("sys", "Note: no far module link reported; the module drops chat while no far module is linked.");
+  $("msg").value = ""; updateCounter();
+  for (let i = 0; i < parts.length; i++){
+    const bytes = enc.encode(parts[i]);
+    const el = logMsg("me", parts[i], parts.length > 1 ? "(" + (i+1) + "/" + parts.length + ") sending" : "sending");
+    const rec = { hash: djb2hex(bytes), el, acked:false }; S.sent.push(rec);
+    try {
+      if (isSerial()) await serSendChatPart(parts[i]);
+      else await writeChar(S.chWrite, bytes, "CHAT ABC1");
+      const st = el.querySelector(".st"); if (st && !rec.acked) st.textContent = (parts.length>1 ? "("+(i+1)+"/"+parts.length+") " : "") + "✓ sent";
+    } catch(e){
+      const st = el.querySelector(".st"); if (st) st.textContent = "failed: " + e.message;
+      el.className = "msg err"; raw("er", "chat write " + e.message);
+    }
+  }
+  if (S.sent.length > 200) S.sent.splice(0, S.sent.length - 200);
+}
+
+
+/* ---------- debug pane (serial "# " lines) ---------- */
+function debugLine(line){
+  const d = document.createElement("div");
+  d.textContent = ts() + " " + line;
+  $("dbg").appendChild(d);
+  while ($("dbg").childNodes.length > 1000) $("dbg").removeChild($("dbg").firstChild);
+  $("dbg").scrollTop = $("dbg").scrollHeight;
+  S.dbgCount++; $("dbgCount").textContent = String(S.dbgCount);
+}
+
+/* ---------- extra GATT services: sensors and motor (Bluetooth mode) ---------- */
+async function discoverExtras(){
+  S.sensChars = {}; S.chMotor = null; S.sens = {};
+  try {
+    const svc = await S.server.getPrimaryService(UUID.sensorSvc);
+    for (const sn of SENSORS){
+      try {
+        const ch = await svc.getCharacteristic(sn.uuid);
+        ch.addEventListener("characteristicvaluechanged", (ev) => { S.sens[sn.key] = dvBytes(ev.target.value); renderSensors(); });
+        S.sensChars[sn.key] = ch;
+      } catch(e){ raw("er", "sensor char " + sn.name + " " + e.message); }
+    }
+    if (Object.keys(S.sensChars).length) S.gattFound.push("sensor");
+  } catch(e){ raw("er", "sensor service not found: " + e.message); }
+  try {
+    const m = await S.server.getPrimaryService(UUID.motorSvc);
+    S.chMotor = await m.getCharacteristic(UUID.motorCmd);
+    S.gattFound.push("motor");
+  } catch(e){ raw("er", "motor service not found: " + e.message); }
+  const names = { chat:"Chat ABC0", bconnection:"Scan/link 0040bc9a", sensor:"Sensors 0020bc9a (" + Object.keys(S.sensChars).length + " of 8)", motor:"Motor 0030bc9a" };
+  $("gattMap").textContent = S.gattFound.map(k => names[k]).join(", ") + (S.gattFound.includes("sensor") ? "" : ", no sensor service") + (S.gattFound.includes("motor") ? "" : ", no motor service");
+  renderSensors();
+}
+function clearExtras(){
+  S.sensChars = {}; S.chMotor = null; S.sens = {}; S.gattFound = [];
+  if ($("chkSensLive")) $("chkSensLive").checked = false;
+  if ($("gattMap")) $("gattMap").textContent = "not connected";
+  renderSensors();
+}
+function dvBytes(v){ return new Uint8Array(v.buffer, v.byteOffset, v.byteLength); }
+function le16(u, i){ return u[i] | (u[i+1] << 8); }
+function sle16(u, i){ const x = le16(u, i); return x & 0x8000 ? x - 0x10000 : x; }
+function le32s(u, i){ return (u[i] | (u[i+1] << 8) | (u[i+2] << 16) | (u[i+3] << 24)); }
+function decodeSensor(key, u){
+  if (!u || !u.length) return "no data";
+  const rawhex = "<small> [" + hex(u) + "]</small>";
+  const zero = Array.from(u).every(b => b === 0);
+  let t = "";
+  switch(key){
+    case "temp": if (u.length < 2) return "short" + rawhex; t = ((le16(u,0) / 16383) * 165 - 40).toFixed(1) + " C"; break;
+    case "hum":  if (u.length < 2) return "short" + rawhex; t = ((le16(u,0) / 16383) * 100).toFixed(1) + " %RH"; break;
+    case "prs":  if (u.length < 3) return "short" + rawhex; t = (((u[2] << 16) | (u[1] << 8) | u[0]) / 4096).toFixed(1) + " hPa"; break;
+    case "aqi":  if (u.length < 11) return "raw" + rawhex;
+      t = "ADC " + [0,2,4,6].map(i => le16(u,i)).join("/") + ", samples " + le16(u,8) + ", valid " + u[10]; break;
+    case "gnss": if (u.length < 20) return "short" + rawhex;
+      t = (le32s(u,0) / 1e7).toFixed(6) + ", " + (le32s(u,4) / 1e7).toFixed(6) + ", alt " + (le32s(u,8) / 1000).toFixed(1) + " m, "
+        + (le32s(u,12) / 1000).toFixed(1) + " m/s, hdg " + le16(u,16) + ", fix " + u[18] + ", sats " + u[19]; break;
+    case "accel": case "gyro": case "mag": if (u.length < 6) return "short" + rawhex;
+      t = "X " + sle16(u,0) + "  Y " + sle16(u,2) + "  Z " + sle16(u,4) + " <small>(raw)</small>"; break;
+    default: t = "";
+  }
+  return (zero ? "<small>all zero</small> " : "") + t + rawhex;
+}
+function renderSensors(){
+  const box = $("sensBox"); if (!box) return;
+  box.innerHTML = "";
+  const add = (k, v, html) => { const a = document.createElement("span"); a.className = "k"; a.textContent = k; const b = document.createElement("span"); b.className = "v"; if (html) b.innerHTML = v; else b.textContent = v; box.appendChild(a); box.appendChild(b); };
+  if (isSerial()){ add("status", "sensors are only reachable over Bluetooth"); return; }
+  if (!S.connected){ add("status", "not connected"); return; }
+  if (!S.gattFound.includes("sensor")){ add("status", "sensor service not found"); return; }
+  for (const sn of SENSORS){
+    if (!S.sensChars[sn.key]){ add(sn.name, "characteristic missing"); continue; }
+    add(sn.name, S.sens[sn.key] ? decodeSensor(sn.key, S.sens[sn.key]) : "not read yet", true);
+  }
+}
+async function readSensors(){
+  for (const sn of SENSORS){
+    const ch = S.sensChars[sn.key]; if (!ch) continue;
+    try { const v = await ch.readValue(); S.sens[sn.key] = dvBytes(v); raw("rx", "SENSOR " + sn.name, v); }
+    catch(e){ raw("er", "sensor read " + sn.name + " " + e.message); }
+  }
+  renderSensors();
+}
+async function liveSensors(on){
+  for (const sn of SENSORS){
+    const ch = S.sensChars[sn.key]; if (!ch) continue;
+    try { if (on) await ch.startNotifications(); else await ch.stopNotifications(); }
+    catch(e){ raw("er", "sensor notify " + sn.name + " " + e.message); }
+  }
+  logMsg("sys", "Sensor live updates " + (on ? "on" : "off") + ".");
+}
+async function setView(v){
+  const bytes = new Uint8Array([0x76, v]);
+  const label = ["Map", "3D", "Cam"][v] || v;
+  try {
+    if (S.chState) await writeChar(S.chState, bytes, "B_STATE view 'v' " + v);
+    else if (S.chMotor) await writeChar(S.chMotor, bytes, "MOTOR view 'v' " + v);
+    else { logMsg("err", "No characteristic accepts the view command."); return; }
+    logMsg("sys", "Sensor view set to " + label + ".");
+  } catch(e){ logMsg("err", "View change failed: " + e.message); }
+}
+async function sendMotor(){
+  const h = $("motorCmd").value.replace(/[^0-9a-fA-F]/g, "");
+  if (!h || h.length % 2){ logMsg("err", "Motor command must be whole hex bytes."); return; }
+  const b = new Uint8Array(h.match(/../g).map(x => parseInt(x, 16)));
+  if (b.length > 5){ logMsg("err", "The firmware stores at most 5 bytes."); return; }
+  if (b.length >= 2 && b[0] === 0x76){ logMsg("err", "A motor write starting with 'v' is treated as a view command. Use the Sensor view buttons."); return; }
+  if (!S.chMotor){ logMsg("err", "Motor service not found."); return; }
+  try { await writeChar(S.chMotor, b, "MOTOR MCMD"); logMsg("sys", "Motor/SPI command sent: " + hex(b)); }
+  catch(e){ logMsg("err", "Motor command failed: " + e.message); }
+}
+async function readCachedList(){
+  if (!S.chList){ logMsg("err", "B_LIST characteristic not available."); return; }
+  try {
+    const v = await S.chList.readValue();
+    raw("rx", "B_LIST read", v);
+    S.list = parseList(v); S.listPeerQuery = S.peerUp || S.state === 6; S.listKind = S.listPeerQuery ? "peer" : "scan";
+    logMsg("sys", "Cached device list read: " + S.list.length + " device(s).");
+    refreshUi(); renderList();
+  } catch(e){ logMsg("err", "Reading the cached list failed: " + e.message); }
+}
+/* ---------- wiring ---------- */
+$("btnConnect").onclick = () => { S.userDisconnect = false; if (isSerial()) serOpen(); else connectClicked(); };
+$("btnDisconnect").onclick = () => { if (isSerial()) serClose(true); else disconnectClicked(); };
+$("mode").onchange = () => { MODE = $("mode").value; localStorage.setItem("rfoxia_mode", MODE); S.list = []; S.state = null; S.peerUp = false; banner(""); modeBanner(); renderList(); refreshUi(); };
+$("baud").value = localStorage.getItem("rfoxia_baud") || "115200";
+$("baud").onchange = () => localStorage.setItem("rfoxia_baud", $("baud").value);
+$("chkDebug").onchange = () => { if (S.connected && isSerial()) serWriteLine("/debug " + ($("chkDebug").checked ? "on" : "off"), "SERIAL debug").catch(()=>{}); };
+$("btnScan").onclick = scanFar;
+$("btnList").onclick = () => { SER.devTmp = []; serWriteLine("/list", "SERIAL list").catch(e => raw("er", "list " + e.message)); };
+$("btnHelp").onclick = () => { serWriteLine("/help", "SERIAL help").catch(e => raw("er", "help " + e.message)); };
+$("btnPeerInfo").onclick = () => { logMsg("sys", "Asking for linked far module info..."); sendCmd(CMD.SCAN, "peer info 'c'"); };
+$("btnSensRead").onclick = readSensors;
+$("chkSensLive").onchange = () => liveSensors($("chkSensLive").checked);
+for (const b of document.querySelectorAll(".btnView")) b.onclick = () => setView(+b.dataset.view);
+$("btnMotor").onclick = sendMotor;
+$("dbgToggle").onclick = (e) => { if (e.target.tagName === "BUTTON") return; const r=$("dbg"); const hide = r.style.display !== "none"; r.style.display = hide ? "none" : "block"; $("dbgArrow").innerHTML = hide ? "&#9656;" : "&#9662;"; };
+$("btnDbgClear").onclick = () => { $("dbg").innerHTML = ""; S.dbgCount = 0; $("dbgCount").textContent = "0"; };
+$("btnDbgCopy").onclick = () => { navigator.clipboard && navigator.clipboard.writeText($("dbg").innerText); };
+$("btnPeerDisc").onclick = dropFar;
+$("btnStatus").onclick = () => sendCmd(CMD.STATUS, "status 's'");
+$("btnSend").onclick = sendChat;
+$("chkAll").onchange = renderList;
+$("chkSplit").onchange = updateCounter;
+$("msg").oninput = updateCounter;
+$("msg").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); sendChat(); } };
+$("btnManual").onclick = () => {
+  if (isSerial()){ const line = $("manual").value; if (line && S.connected) serWriteLine(line, "SERIAL manual").catch(e => raw("er", "manual " + e.message)); return; }
+  const s = $("manual").value.replace(/[^0-9a-fA-F]/g, "");
+  if (!s || s.length % 2){ logMsg("err", "Manual command must be whole hex bytes."); return; }
+  const b = new Uint8Array(s.match(/../g).map(x => parseInt(x,16)));
+  if (isSerial()){ const line = $("manual").value; if (line) serWriteLine(line, "SERIAL manual").catch(e => raw("er", "manual " + e.message)); return; }
+  const ch = $("manualTarget").value === "chat" ? S.chWrite : S.chState;
+  if (ch) writeChar(ch, b, "MANUAL " + $("manualTarget").value).catch(e => raw("er", "manual " + e.message));
+};
+$("rawToggle").onclick = (e) => { if (e.target.tagName === "BUTTON") return; const r=$("raw"); const hide = r.style.display !== "none"; r.style.display = hide ? "none" : "block"; $("rawArrow").textContent = hide ? "▸" : "▾"; };
+$("btnRawClear").onclick = () => { $("raw").innerHTML = ""; };
+$("btnRawCopy").onclick = () => { navigator.clipboard && navigator.clipboard.writeText($("raw").innerText); };
+$("nick").value = localStorage.getItem("rfoxia_nick") || "";
+$("nick").onchange = () => localStorage.setItem("rfoxia_nick", $("nick").value);
+
+function modeBanner(){
+  if (isSerial()){
+    if (!navigator.serial) banner("Web Serial is not available here. Use desktop Chrome or Edge (version 89+), opened as a file or from http://localhost (serve.bat). Or use rfoxia_serial_chat.py.");
+    else if (!window.isSecureContext) banner("This page is not a secure context, so Web Serial is blocked. Open it from http://localhost (serve.bat).");
+  } else {
+    if (!navigator.bluetooth) banner("Web Bluetooth is not available in this browser or context. Use Chrome or Edge on Windows 10/11 (Bluetooth on), served from http://localhost via serve.bat.");
+    else if (!window.isSecureContext) banner("This page is not a secure context, so Web Bluetooth is blocked. Open it from http://localhost (serve.bat).");
+  }
+}
+
+/* ---------- Serial transport (Web Serial, UART chat bridge firmware) ----------
+ * Line protocol, see serial-bridge/README.md: we send one line per message (or
+ * /commands); the module answers with RX>, TX>, OK, ERR, ST, DEV, SCAN, EV, # lines. */
+function serWriteLine(line, label){
+  const run = async () => {
+    if (!SER.writer) throw new Error("serial port not open");
+    const bytes = enc.encode(line + "\n");
+    raw("tx", label || "SERIAL", bytes);
+    await SER.writer.write(bytes);
+  };
+  S.sendChain = S.sendChain.then(run, run);
+  return S.sendChain;
+}
+function serSendChatPart(text){
+  const line = text.startsWith("/") ? "/" + text : text;    // "//x" = literal "/x"
+  return new Promise((resolve, reject) => {
+    const rec = { resolve, reject, timer:null };
+    rec.timer = setTimeout(() => { const i = SER.pending.indexOf(rec); if (i >= 0) SER.pending.splice(i, 1); reject(new Error("no OK from module in 5 s")); }, 5000);
+    SER.pending.push(rec);
+    serWriteLine(line, "SERIAL chat").catch(e => { clearTimeout(rec.timer); const i = SER.pending.indexOf(rec); if (i >= 0) SER.pending.splice(i, 1); reject(e); });
+  });
+}
+function serSettle(ok, msg){
+  const rec = SER.pending.shift(); if (!rec) return false;
+  clearTimeout(rec.timer); ok ? rec.resolve() : rec.reject(new Error(msg)); return true;
+}
+async function serOpen(){
+  banner("");
+  if (!navigator.serial){ modeBanner(); return; }
+  try {
+    const port = await navigator.serial.requestPort();
+    const baud = parseInt($("baud").value, 10) || 115200;
+    await port.open({ baudRate: baud, dataBits: 8, stopBits: 1, parity: "none", flowControl: "none", bufferSize: 4096 });
+    SER.port = port; SER.writer = port.writable.getWriter(); SER.buf = [];
+    S.connected = true; S.state = null; S.peerUp = false; S.list = []; S.peerInfo = null; S.peerRssi = null; S.listKind = "";
+    logMsg("sys", "Serial port open at " + baud + " baud. Waiting for the module (it prints RFOXIA-BRIDGE on boot)...");
+    refreshUi(); renderList();
+    serReadLoop(port);
+    if ($("chkDebug").checked) serWriteLine("/debug on", "SERIAL debug").catch(()=>{});
+    setTimeout(() => { if (S.connected && isSerial()) serWriteLine("/status", "SERIAL status").catch(()=>{}); }, 300);
+  } catch(e){
+    if (e.name !== "NotFoundError") { logMsg("err", "Could not open serial port: " + e.message); raw("er", "serial open " + e.message); }
+  }
+}
+async function serReadLoop(port){
+  SER.reading = true;
+  while (port.readable && SER.reading){
+    SER.reader = port.readable.getReader();
+    try {
+      for (;;){
+        const { value, done } = await SER.reader.read();
+        if (done) break;
+        if (value) serFeed(value);
+      }
+    } catch(e){
+      raw("er", "serial read " + e.message);
+      if (e.name === "NetworkError" || /lost|disconnect/i.test(e.message)) { SER.reading = false; }
+    } finally { try { SER.reader.releaseLock(); } catch(_){} }
+  }
+  if (S.connected && isSerial()) serClose(false);
+}
+function serFeed(chunk){
+  for (const b of chunk){
+    if (b === 0x0a){ const line = new Uint8Array(SER.buf); SER.buf = []; serLine(line); }
+    else if (b !== 0x0d){ SER.buf.push(b); if (SER.buf.length > 2048) SER.buf = []; }
+  }
+}
+function serLine(bytes){
+  const line = dec.decode(bytes);
+  if (!line.length) return;
+  raw(line.startsWith("RX> ") ? "rx" : line.startsWith("ERR") ? "er" : "rx", "SERIAL", bytes);
+  let m;
+  if (line.startsWith("RX> ")) { handleIncomingChat(bytes.slice(4)); return; }
+  if (line.startsWith("PH> ")) { logMsg("sys", "module's own phone/PC sent: " + line.slice(4)); return; }
+  if (line.startsWith("# ") || line === "#" || line.startsWith("#")) { debugLine(line); return; }
+  if (line.startsWith("TX> ")) return;
+  if (line.startsWith("OK sent")) { serSettle(true); return; }
+  if (line.startsWith("ERR")) {
+    const msg = line.slice(4);
+    if (!(/not linked|timeout|link lost/.test(msg) && serSettle(false, msg))) logMsg("err", "Module: " + msg);
+    return;
+  }
+  if (line.startsWith("RFOXIA-BRIDGE")) { logMsg("sys", "Module bridge firmware: " + line); S.state = null; S.peerUp = false; refreshUi(); return; }
+  if ((m = /^ST state=(\d+)\S* phone=(\d) peer=(\d) rssi=(-?\d+) name=(.*)$/.exec(line))) {
+    S.state = +m[1]; S.peerUp = m[3] === "1";
+    S.peerRssi = S.peerUp ? +m[4] : null;
+    S.peerInfo = S.peerUp ? { name: m[5] === "-" ? "" : m[5], rssi: +m[4] } : null;
+    logMsg("sys", "Module state: " + S.state + " " + (STATE_NAMES[S.state] || "") + ", own phone " + (m[2] === "1" ? "connected" : "none") + ", far module " + (S.peerUp ? "linked (" + m[5] + ", " + m[4] + " dBm)" : "not linked"));
+    refreshUi(); renderList(); return;
+  }
+  if ((m = /^EV state (\d+)/.exec(line))) {
+    const prev = S.state; S.state = +m[1];
+    if (S.state === 2) S.scanning = true; else if (prev === 2) S.scanning = false;
+    if (prev !== S.state) logMsg("sys", "Module state: " + (STATE_NAMES[S.state] || S.state));
+    refreshUi(); return;
+  }
+  if (line.startsWith("EV peer linked")) { S.peerUp = true; const nm = /name=(.*)$/.exec(line); S.peerInfo = { name: nm && nm[1] !== "-" ? nm[1] : "" }; S.peerRssi = null;
+    logMsg("sys", "Far module linked" + (S.peerInfo.name ? ": " + S.peerInfo.name : "") + "."); refreshUi(); renderList();
+    serWriteLine("/status", "SERIAL status").catch(()=>{}); return; }
+  if (line.startsWith("EV peer lost"))   { if (S.peerUp) logMsg("sys", "Far module link is down."); S.peerUp = false; S.peerInfo = null; S.peerRssi = null; refreshUi(); renderList(); return; }
+  if (line.startsWith("EV link failed")) { logMsg("err", "Link attempt failed. Scan again and retry."); return; }
+  if (line.startsWith("EV phone"))       { logMsg("sys", "Module's own Bluetooth phone/PC " + line.slice(9) + "."); return; }
+  if (line.startsWith("SCAN started"))   { S.scanning = true; SER.devTmp = []; SER.listKind = "scan"; refreshUi(); return; }
+  if ((m = /^DEV (\d+) (\S+) ([0-9A-F:]{17}) (-?\d+)$/.exec(line))) {
+    SER.devTmp.push({ index:+m[1], name:m[2].replace(/_/g, " "), mac:m[3], rssi:+m[4] }); return;
+  }
+  if (line.startsWith("SCAN done")) {
+    S.list = SER.devTmp; SER.devTmp = []; S.listPeerQuery = false; S.listKind = "scan";
+    S.scanning = false; clearTimeout(S.scanTimer);
+    logMsg("sys", "Device list received: " + S.list.length + " device(s).");
+    refreshUi(); renderList(); return;
+  }
+  if (line.startsWith("LINK") || line.startsWith("DROP")) { logMsg("sys", "Module: " + line); return; }
+  logMsg("sys", "Module: " + line);
+}
+async function serClose(byUser){
+  SER.reading = false;
+  try { if (SER.reader) await SER.reader.cancel(); } catch(_){}
+  try { if (SER.writer) { SER.writer.releaseLock(); } } catch(_){}
+  try { if (SER.port) await SER.port.close(); } catch(_){}
+  SER.port = SER.reader = SER.writer = null;
+  while (SER.pending.length) serSettle(false, "serial port closed");
+  const was = S.connected;
+  S.connected = false; S.scanning = false; S.peerUp = false; S.state = null;
+  if (was) logMsg("sys", byUser ? "Serial port closed." : "Serial port lost (adapter unplugged?). Click Open serial port.");
+  refreshUi();
+}
+
+modeBanner();
+logMsg("sys", "Ready. Bluetooth: power the module, keep the phone app disconnected, click Connect module. Serial: wire the USB-UART to the bridge module (see WIRING.md), pick Serial, click Open serial port.");
+refreshUi();
+window.RFOXiAChat = { splitUtf8, djb2hex, parseList, S, UUID, SER, serLine, decodeSensor, renderList, refreshUi };
+</script>
+</body>
+</html>
