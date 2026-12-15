@@ -114,6 +114,22 @@
   .tele .k { color:var(--dim); } .tele .v { color:var(--fg); word-break:break-word; }
   .tele .v.ok { color:var(--acc); } .tele .v.warn { color:var(--amber); }
   .msg.tele { color:#7fa8b8; font-size:12px; }
+  .chanbar, .quick { display:flex; gap:5px; align-items:center; flex-wrap:wrap; padding:5px 10px; background:#0a0f12; border-bottom:1px solid var(--line); }
+  .quick { border-bottom:none; border-top:1px solid var(--line); }
+  .quick button { padding:3px 8px; }
+  .msg .ch { color:var(--amber); margin-right:4px; }
+  .msg.sos { color:#fff; background:#5a0f18; border-left:3px solid var(--red); padding:3px 6px; }
+  .msg.voice { color:#c9a3ff; }
+  .msg a.pin { color:var(--amber); }
+  .msg.hidden { display:none; }
+  .emojiPanel { display:none; flex-wrap:wrap; gap:2px; padding:6px 10px; background:#05080a; border-top:1px solid var(--line); max-height:150px; overflow:auto; }
+  .emojiPanel.on { display:flex; }
+  .emojiPanel button { font-size:20px; padding:2px 5px; background:none; border:none; font-family:"Segoe UI Emoji","Noto Color Emoji",sans-serif; }
+  .ptt { align-self:stretch; min-width:96px; }
+  .ptt.on { background:#4a1020; border-color:var(--red); color:#fff; }
+  .ptt.rx { border-color:#c9a3ff; color:#c9a3ff; }
+  canvas.plot { width:100%; max-width:640px; background:#05080a; border:1px solid var(--line); display:block; touch-action:none; }
+  #compass { width:200px; height:200px; display:block; margin:4px auto; }
   /* phones and narrow windows: one column, chat on top, controls below */
   @media (max-width: 760px) {
     html,body { font-size:14px; }
@@ -195,6 +211,30 @@
       <button id="btnTeleClear" class="danger">Clear log</button>
     </div>
     <div class="note">Each end logs what it sends and receives: position, link RSSI, distance between the two GPS fixes, packet loss and the local module's sensors. The log is kept in this browser until cleared. On Android keep this page in front: Chrome pauses GPS and may drop Bluetooth when the screen is off or the page is in the background.</div>
+
+    <h2>COMPASS TO FAR MODULE</h2>
+    <canvas id="compass" width="400" height="400"></canvas>
+    <div class="kv" style="text-align:center" id="compassText">Needs my GPS and a position from the far module.</div>
+    <div class="row" style="justify-content:center"><button id="btnCompass" title="Phones need permission to read the compass">Use phone compass</button></div>
+
+    <h2>TRACK MAP</h2>
+    <canvas id="trackMap" class="plot" width="1280" height="800"></canvas>
+    <div class="row" style="margin-top:4px">
+      <span class="kv"><span style="color:var(--acc)">●</span> me &nbsp; <span style="color:var(--cyan)">●</span> far module</span>
+      <span style="flex:1"></span>
+      <select id="trackSpan"><option value="600">last 10 min</option><option value="3600" selected>last hour</option><option value="86400">last day</option><option value="0">everything</option></select>
+    </div>
+    <div class="note">Drawn from the log, with no map tiles, so it works offline. North is up; the bar shows the scale.</div>
+
+    <h2>RANGE TEST</h2>
+    <div class="row">
+      <button id="btnRange">Start range test</button>
+      <select id="rangeEvery"><option value="1">ping every 1 s</option><option value="2" selected>every 2 s</option><option value="5">every 5 s</option></select>
+      <label class="chk"><input type="checkbox" id="chkRangeBeep" checked> beep / buzz on reply</label>
+    </div>
+    <div class="tele" id="rangeBox"></div>
+    <canvas id="rssiChart" class="plot" width="1280" height="640" style="margin-top:6px"></canvas>
+    <div class="note">Pings travel to the far page and straight back, so this measures the round trip and loss through both modules. The chart plots link RSSI against the distance between the two GPS fixes, from every log row that has both.</div>
 
     <span class="bleOnly">
     <h2>SENSORS (LOCAL MODULE)</h2>
@@ -294,12 +334,42 @@
     <span class="bleOnly"><label class="chk"><input type="checkbox" id="chkReconn" checked> auto-reconnect after a drop</label><br>
     <label class="chk"><input type="checkbox" id="chkFallback"> if writes fail, try write-with-response</label></span>
     <span class="serOnly"><label class="chk"><input type="checkbox" id="chkDebug"> module debug log (/debug on, shows on the Console tab)</label></span>
+    <h2>ALERTS</h2>
+    <label class="chk"><input type="checkbox" id="chkVibrate" checked> vibrate on new messages (phones)</label><br>
+    <label class="chk"><input type="checkbox" id="chkSound" checked> beep on new messages</label><br>
+    <label class="chk"><input type="checkbox" id="chkNotify"> system notification when the page is in the background</label>
+    <h2>VOICE</h2>
+    <div class="row"><span class="kv">Quality</span>
+      <select id="voiceRate"><option value="6000" selected>6 kbit/s (fits one message per 60 ms)</option><option value="8000">8 kbit/s (split frames)</option><option value="12000">12 kbit/s (split frames)</option></select></div>
+    <div class="row"><span class="kv">Playback buffer</span>
+      <select id="voiceJitter"><option value="150">150 ms</option><option value="300" selected>300 ms</option><option value="600">600 ms</option></select></div>
+    <div class="kv">Voice: <b id="voiceStatus">idle</b></div>
+    <div class="note">Push-to-talk records Opus in the browser and sends it through the chat channel as binary frames. Bluetooth mode only. The far end needs this page too; the official RFOXiA app does not understand the frames.</div>
     <div class="note">Mode (Bluetooth or Serial) and baud rate are in the header. Settings are kept in this browser.</div>
   </section>
 
   <section class="tab chat" id="tab-chat">
+    <div class="chanbar">
+      <span class="kv">View</span>
+      <select id="chanView" title="Show all messages or one channel"></select>
+      <span class="kv">Send to</span>
+      <select id="chanSend" title="Channel your messages go to. Channels are labels: the far end sees every message."></select>
+      <button id="btnChanAdd" title="Add a channel">+ channel</button>
+    </div>
     <div id="log"></div>
+    <div class="quick" id="quickBar">
+      <button class="qBtn" data-text="OK 👍">OK</button>
+      <button class="qBtn" data-text="On my way">On my way</button>
+      <button class="qBtn" data-text="Come back">Come back</button>
+      <button class="qBtn" data-text="Wait there">Wait</button>
+      <button class="qBtn" data-text="Need help">Need help</button>
+      <button id="btnPin" title="Send my GPS position as a map pin">📍 Location</button>
+      <button id="btnSos" class="danger" title="Send SOS with my position. Hold for 1 s.">SOS</button>
+      <button id="btnEmoji" title="Emoji">😀</button>
+    </div>
+    <div id="emojiPanel" class="emojiPanel"></div>
     <div class="compose">
+      <button id="btnPtt" class="ptt" title="Hold to talk (Bluetooth mode). Space bar works too when the message box is empty.">🎙 Hold to talk</button>
       <textarea id="msg" placeholder="Type a message. Enter sends, Shift+Enter adds a line." disabled></textarea>
       <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
         <div id="counter" class="counter">0 / 50 bytes</div>
@@ -489,9 +559,10 @@ function renderList(){
 }
 
 /* ---------- GATT writes (serialized) ---------- */
-function writeChar(ch, bytes, label){
+function writeChar(ch, bytes, label, opts = {}){
+  const gap = opts.gap ?? 40;
   const run = async () => {
-    raw("tx", label, bytes);
+    if (!opts.quiet) raw("tx", label, bytes);
     try {
       if ($("chkFallback").checked && ch.writeValueWithResponse) await ch.writeValueWithResponse(bytes);
       else if (ch.writeValueWithoutResponse) await ch.writeValueWithoutResponse(bytes);
@@ -502,7 +573,7 @@ function writeChar(ch, bytes, label){
         await ch.writeValueWithResponse(bytes);
       } else throw e;
     }
-    await new Promise(r => setTimeout(r, 40));
+    if (gap) await new Promise(r => setTimeout(r, gap));
   };
   S.sendChain = S.sendChain.then(run, run);
   return S.sendChain;
@@ -662,6 +733,7 @@ function sendAckBytes(ack){
   return writeChar(S.chWrite, ack, "CHAT ACK");
 }
 function handleIncomingChat(u){
+  if (u.length && (u[0] === VOICE.MAGIC || u[0] === VOICE.MAGIC_END)) { voiceRx(u); return; }   // binary voice, never ACKed
   const text = dec.decode(u);
   const m = /^ACK:([0-9a-fA-F]{8})\s*$/.exec(text);
   if (m){
@@ -672,7 +744,8 @@ function handleIncomingChat(u){
     return;
   }
   if (text.startsWith("@G,") && handleTelemetry(text)) return;   // telemetry: logged, never ACKed
-  logMsg("them", text);
+  if (text.startsWith("@P,") || text.startsWith("@Q,")) { handlePing(text); return; }  // range test: never ACKed
+  showIncoming(text);
   if ($("chkAck").checked && !text.startsWith("SENSOR:") && S.connected){
     const ack = enc.encode("ACK:" + djb2hex(u));
     sendAckBytes(ack).catch(e => raw("er", "ACK send failed " + e.message));
@@ -702,7 +775,8 @@ async function dropFar(){
 
 /* ---------- chat send ---------- */
 function updateCounter(){
-  const n = byteLen($("msg").value);
+  const ch = $("chanSend").value;
+  const n = byteLen(expandShortcodes($("msg").value)) + (ch && ch !== "all" ? byteLen("#" + ch + " ") : 0);
   const c = $("counter");
   if (n <= MAX_BYTES){ c.textContent = n + " / 50 bytes"; c.className = "counter"; }
   else {
@@ -711,21 +785,27 @@ function updateCounter(){
     else { c.textContent = n + " / 50 bytes, too long"; c.className = "counter bad"; }
   }
 }
-async function sendChat(){
-  let text = $("msg").value.replace(/\r/g, "");
+async function sendChat(textArg, kindArg){
+  const fromBox = textArg === undefined;
+  let text = (fromBox ? $("msg").value : textArg).replace(/\r/g, "");
+  if (fromBox) text = expandShortcodes(text);
   if (isSerial()) text = text.replace(/\n/g, " ");   // one line = one message on the bridge
   if (!text.trim() || !S.connected) return;
+  const ch = fromBox ? $("chanSend").value : "all";
+  const prefix = ch && ch !== "all" ? "#" + ch + " " : "";
+  const room = MAX_BYTES - byteLen(prefix);
   const n = byteLen(text);
   let parts = [text];
-  if (n > MAX_BYTES){
-    if (!$("chkSplit").checked){ logMsg("err", "Message is " + n + " bytes; the limit is 50. Shorten it or turn splitting on."); return; }
-    parts = splitUtf8(text, MAX_BYTES);
+  if (n > room){
+    if (!$("chkSplit").checked){ logMsg("err", "Message is " + (n + byteLen(prefix)) + " bytes; the limit is 50. Shorten it or turn splitting on."); return; }
+    parts = splitUtf8(text, room);
   }
   if (!(S.peerUp || S.state === 6)) logMsg("sys", "Note: no far module link reported; the module drops chat while no far module is linked.");
-  $("msg").value = ""; updateCounter();
+  if (fromBox){ $("msg").value = ""; updateCounter(); }
   for (let i = 0; i < parts.length; i++){
-    const bytes = enc.encode(parts[i]);
-    const el = logMsg("me", parts[i], parts.length > 1 ? "(" + (i+1) + "/" + parts.length + ") sending" : "sending");
+    const bytes = enc.encode(prefix + parts[i]);
+    const el = logMsg(kindArg || "me", parts[i], parts.length > 1 ? "(" + (i+1) + "/" + parts.length + ") sending" : "sending");
+    decorateMsg(el, prefix + parts[i], parts[i]);
     const rec = { hash: djb2hex(bytes), el, acked:false }; S.sent.push(rec);
     try {
       if (isSerial()) await serSendChatPart(parts[i]);
@@ -928,7 +1008,7 @@ function knobFlush(){
  * Empty fields mean unknown. lat/lon have 5 decimals (about 1 m). */
 const TELE_RE = /^@G,(\d{1,3}),(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+),(-?\d*),(\d*),(\d*\.?\d*),(\d*)(?:,(-?\d*))?$/;
 const TELE_KEY = "rfoxia_telelog", TELE_MAX = 20000;
-const CSV_COLS = ["time","dir","seq","lat","lon","alt_m","acc_m","speed_ms","heading","far_rssi_dbm","link_rssi_dbm","my_lat","my_lon","my_acc_m","distance_m","temp_c","hum_pct","press_hpa"];
+const CSV_COLS = ["time","dir","seq","lat","lon","alt_m","acc_m","speed_ms","heading","far_rssi_dbm","link_rssi_dbm","my_lat","my_lon","my_acc_m","distance_m","rtt_ms","temp_c","hum_pct","press_hpa"];
 const TELE = { watch:null, fix:null, seq:0, timer:null, wake:null, rows:[], tx:0, rx:0, lost:0, lastSeq:null, lastRx:null, saveTimer:null, rssiTimer:null, rssiAt:0, quietUntil:0, hiddenAt:0 };
 try { TELE.rows = JSON.parse(localStorage.getItem(TELE_KEY) || "[]"); } catch(_){ TELE.rows = []; }
 
@@ -950,7 +1030,7 @@ function teleRow(dir, p){
   const row = Object.assign({ time:new Date().toISOString(), dir, seq:p.seq, lat:p.lat, lon:p.lon, alt_m:p.alt, acc_m:p.acc, speed_ms:p.spd, heading:p.hdg,
     far_rssi_dbm: p.rssi ?? "", link_rssi_dbm: S.peerRssi ?? "",
     my_lat: me ? me.lat.toFixed(6) : "", my_lon: me ? me.lon.toFixed(6) : "", my_acc_m: me ? Math.round(me.acc) : "",
-    distance_m: (dir === "rx" && me && p.lat !== "") ? haversine(me, { lat:+p.lat, lon:+p.lon }).toFixed(1) : "" }, sensorNumbers());
+    distance_m: (dir !== "tx" && me && p.lat !== "") ? haversine(me, { lat:+p.lat, lon:+p.lon }).toFixed(1) : "" }, sensorNumbers());
   TELE.rows.push(row);
   if (TELE.rows.length > TELE_MAX) TELE.rows.splice(0, TELE.rows.length - TELE_MAX);
   if (!TELE.saveTimer) TELE.saveTimer = setTimeout(() => { TELE.saveTimer = null;
@@ -996,6 +1076,7 @@ function handleTelemetry(text){
     if (gap > 1 && gap < 500) TELE.lost += gap - 1;      // big jumps = the sender restarted, not loss
   }
   TELE.lastSeq = p.seq; TELE.rx++;
+  TELE.farPos = { lat:+p.lat, lon:+p.lon, t:Date.now(), src:"telemetry" };
   TELE.lastRx = teleRow("rx", p);
   if ($("chkTeleChat").checked) logMsg("tele", "far @ " + p.lat + ", " + p.lon + (TELE.lastRx.distance_m ? "  " + TELE.lastRx.distance_m + " m away" : "") + (S.peerRssi != null ? "  " + S.peerRssi + " dBm" : ""));
   renderTele();
@@ -1018,6 +1099,9 @@ function gpsToggle(){
   TELE.watch = navigator.geolocation.watchPosition((pos) => {
     const c = pos.coords;
     TELE.fix = { lat:c.latitude, lon:c.longitude, alt:c.altitude, acc:c.accuracy, spd:c.speed, hdg:c.heading, t:pos.timestamp };
+    const last = TELE.myTrack[TELE.myTrack.length - 1];
+    if (!last || pos.timestamp - last.t > 2000 && haversine(last, TELE.fix) > 3){
+      TELE.myTrack.push({ lat:c.latitude, lon:c.longitude, t:pos.timestamp }); if (TELE.myTrack.length > 20000) TELE.myTrack.shift(); }
     renderTele();
   }, (err) => {
     logMsg("err", "GPS: " + err.message + (err.code === 1 ? " (allow location for this site, and turn on Location in Android settings)" : ""));
@@ -1051,6 +1135,7 @@ function renderTele(){
     add("last rx", l.time.slice(11, 19));
   }
   add("log rows", String(TELE.rows.length));
+  if (typeof drawGpsSoon === "function") drawGpsSoon();
 }
 function downloadCsv(){
   const esc = (v) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
@@ -1077,6 +1162,451 @@ document.addEventListener("visibilitychange", () => {
 });
 TELE.rssiTimer = setInterval(rssiPollTick, 5000);
 renderTele();
+
+/* ======================================================================
+ * Chat extras: channels, emoji, quick buttons, location pins, SOS, alerts
+ * Wire formats (each one chat message, at most 50 bytes):
+ *   #chan text            channel label (both ends still receive everything)
+ *   @L,lat,lon,acc        location pin          (ACKed like chat)
+ *   @S,lat,lon,acc | @S   SOS                   (ACKed like chat)
+ *   @P,id  /  @Q,id,rssi  range-test ping/pong  (never ACKed)
+ *   0xF5/0xF6 binary      voice frames          (never ACKed, see VOICE)
+ * ====================================================================== */
+const CHAN_RE = /^#([A-Za-z0-9_-]{1,12}) ([\s\S]*)$/;
+const CHANS = { list: JSON.parse(localStorage.getItem("rfoxia_chans") || '["ops","fun"]') };
+function saveChans(){ localStorage.setItem("rfoxia_chans", JSON.stringify(CHANS.list)); }
+function renderChans(){
+  const v = $("chanView").value || localStorage.getItem("rfoxia_chanview") || "all";
+  const s = $("chanSend").value || localStorage.getItem("rfoxia_chansend") || "all";
+  $("chanView").innerHTML = ""; $("chanSend").innerHTML = "";
+  const opt = (sel, val, label) => { const o = document.createElement("option"); o.value = val; o.textContent = label; sel.appendChild(o); };
+  opt($("chanView"), "all", "all channels"); opt($("chanSend"), "all", "everyone (no tag)");
+  for (const c of CHANS.list){ opt($("chanView"), c, "#" + c); opt($("chanSend"), c, "#" + c); }
+  $("chanView").value = CHANS.list.includes(v) ? v : "all";
+  $("chanSend").value = CHANS.list.includes(s) ? s : "all";
+}
+function addChan(c){ c = String(c || "").replace(/^#/, "").trim(); if (!/^[A-Za-z0-9_-]{1,12}$/.test(c)) return false;
+  if (!CHANS.list.includes(c)){ CHANS.list.push(c); saveChans(); renderChans(); } return true; }
+function msgVisible(el){ const v = $("chanView").value; return v === "all" || !(el.classList.contains("me") || el.classList.contains("them")) || el.dataset.ch === v; }
+function applyChanFilter(){ for (const el of $("log").children) el.classList.toggle("hidden", !msgVisible(el)); $("log").scrollTop = $("log").scrollHeight; }
+
+function pinUrl(lat, lon){
+  return /Android/i.test(navigator.userAgent) ? "geo:" + lat + "," + lon + "?q=" + lat + "," + lon
+    : "https://www.openstreetmap.org/?mlat=" + lat + "&mlon=" + lon + "#map=17/" + lat + "/" + lon;
+}
+/* Rewrites a chat line: channel tag, and friendly text + map link for @L / @S. raw = what went over the air, shown = what logMsg printed. */
+function decorateMsg(el, raw, shown){
+  if (!el) return;
+  shown = shown === undefined ? raw : shown;
+  let body = raw, m;
+  if ((m = CHAN_RE.exec(raw))){ el.dataset.ch = m[1]; body = m[2];
+    const tag = document.createElement("span"); tag.className = "ch"; tag.textContent = "#" + m[1]; el.insertBefore(tag, el.childNodes[1]); }
+  const node = Array.from(el.childNodes).find(n => n.nodeType === 3);
+  const who = node ? node.textContent.slice(0, Math.max(0, node.textContent.length - shown.length)) : "";
+  if ((m = /^@([LS])(?:,(-?\d+\.\d+),(-?\d+\.\d+)(?:,(\d*))?)?$/.exec(body))){
+    const sos = m[1] === "S";
+    if (sos) el.classList.add("sos");
+    if (node) node.textContent = who + (sos ? "🆘 SOS" : "📍 location") + (m[2] ? " " + m[2] + ", " + m[3] + (m[4] ? " ±" + m[4] + " m" : "") + " " : " (no GPS fix)");
+    if (m[2]){
+      const a = document.createElement("a"); a.className = "pin"; a.href = pinUrl(m[2], m[3]); a.target = "_blank"; a.rel = "noopener"; a.textContent = "map";
+      el.insertBefore(a, node ? node.nextSibling : null);
+      if (el.classList.contains("them")){ TELE.farPos = { lat:+m[2], lon:+m[3], t:Date.now(), src: sos ? "SOS" : "pin" }; drawGpsSoon(); }
+    }
+  } else if (node && body !== shown && who !== undefined) node.textContent = who + body;
+  el.classList.toggle("hidden", !msgVisible(el));
+}
+function showIncoming(text){
+  const m = CHAN_RE.exec(text);
+  if (m) addChan(m[1]);
+  const body = m ? m[2] : text;
+  const el = logMsg("them", body);
+  decorateMsg(el, text, body);
+  alertIncoming(/^@S\b/.test(body) ? "sos" : "msg", body);
+}
+function locBody(kind){
+  const f = TELE.fix;
+  return f ? "@" + kind + "," + f.lat.toFixed(5) + "," + f.lon.toFixed(5) + "," + Math.min(999, Math.round(f.acc)) : "@" + kind;
+}
+
+/* emoji */
+const EMOJI = { smile:"😄", grin:"😁", joy:"😂", wink:"😉", cool:"😎", heart_eyes:"😍", thinking:"🤔", cry:"😢", angry:"😠", scream:"😱",
+  skull:"💀", poop:"💩", fire:"🔥", rocket:"🚀", "+1":"👍", thumbsup:"👍", "-1":"👎", ok:"👌", wave:"👋", clap:"👏", pray:"🙏", muscle:"💪",
+  eyes:"👀", heart:"❤️", star:"⭐", zap:"⚡", boom:"💥", tada:"🎉", beer:"🍺", coffee:"☕", pizza:"🍕", taco:"🌮", monkey:"🐒", fox:"🦊", dog:"🐶",
+  satellite:"📡", radio:"📻", antenna:"📶", battery:"🔋", warning:"⚠️", sos:"🆘", pin:"📍", map:"🗺️", compass:"🧭", car:"🚗", bike:"🚲", walk:"🚶",
+  house:"🏠", mountain:"⛰️", tree:"🌲", sun:"☀️", rain:"🌧️", snow:"❄️", moon:"🌙", check:"✅", x:"❌", question:"❓", "100":"💯", hourglass:"⏳", bell:"🔔" };
+function expandShortcodes(s){ return s.replace(/:([a-z0-9_+-]{1,20}):/g, (all, k) => EMOJI[k] || all); }
+function buildEmojiPanel(){
+  const seen = new Set(), p = $("emojiPanel");
+  for (const [k, e] of Object.entries(EMOJI)){ if (seen.has(e)) continue; seen.add(e);
+    const b = document.createElement("button"); b.textContent = e; b.title = ":" + k + ":";
+    b.onclick = () => { const t = $("msg"), a = t.selectionStart ?? t.value.length, z = t.selectionEnd ?? a;
+      t.value = t.value.slice(0, a) + e + t.value.slice(z); t.selectionStart = t.selectionEnd = a + e.length; t.focus(); updateCounter(); };
+    p.appendChild(b); }
+}
+
+/* alerts */
+let AUDIO_CTX = null;
+function audioCtx(){ if (!AUDIO_CTX){ const C = window.AudioContext || window.webkitAudioContext; if (C) AUDIO_CTX = new C({ latencyHint:"interactive" }); }
+  if (AUDIO_CTX && AUDIO_CTX.state === "suspended") AUDIO_CTX.resume().catch(()=>{}); return AUDIO_CTX; }
+document.addEventListener("pointerdown", () => audioCtx(), { once:true });
+function beep(freq = 880, ms = 110, when = 0, vol = 0.15){
+  const c = audioCtx(); if (!c) return;
+  const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + when;
+  o.frequency.value = freq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000);
+  o.connect(g).connect(c.destination); o.start(t); o.stop(t + ms / 1000 + 0.02);
+}
+async function sysNotify(title, body){
+  if (!$("chkNotify").checked || !("Notification" in window) || Notification.permission !== "granted") return;
+  try {
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (reg) await reg.showNotification(title, { body, tag:"rfoxia", renotify:true, icon: document.querySelector("h1 .logo").src });
+    else new Notification(title, { body });
+  } catch(e){ raw("er", "notification " + e.message); }
+}
+function alertIncoming(kind, text){
+  const away = document.hidden || TABS.current !== "chat";
+  if (kind === "sos"){
+    if ($("chkSound").checked) [0, 0.25, 0.5].forEach(w => beep(1200, 180, w, 0.3));
+    if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 800]);
+    if (document.hidden) sysNotify("🆘 SOS from far module", text);
+    return;
+  }
+  if ($("chkSound").checked) beep();
+  if ($("chkVibrate").checked && navigator.vibrate && away !== undefined) navigator.vibrate(120);
+  if (document.hidden) sysNotify("RFOXiA message", text);
+  if (document.hidden) document.title = "(" + (++TABS.unread) + ") RFOXiA Chat";
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) document.title = "RFOXiA Chat & Control by JMSCNC"; });
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol))
+  navigator.serviceWorker.register("sw.js").catch(e => raw("er", "service worker " + e.message));
+
+/* ======================================================================
+ * GPS tab: compass, track map, range test, RSSI chart
+ * ====================================================================== */
+TELE.myTrack = []; TELE.farPos = null; TELE.heading = null; TELE.headingSrc = "";
+function bearing(a, b){
+  const r = Math.PI / 180, y = Math.sin((b.lon - a.lon) * r) * Math.cos(b.lat * r);
+  const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lon - a.lon) * r);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+function fmtDist(m){ return m < 1000 ? Math.round(m) + " m" : (m / 1000).toFixed(m < 10000 ? 2 : 1) + " km"; }
+var gpsDrawPending = false;   // var: renderTele() can call drawGpsSoon() before this line has run
+function drawGpsSoon(){ if (gpsDrawPending || typeof TABS === "undefined") return; gpsDrawPending = true; requestAnimationFrame(() => { gpsDrawPending = false; if (TABS.current === "gps"){ drawCompass(); drawTrack(); drawRssiChart(); } }); }
+function onOrientation(ev){
+  let h = null;
+  if (typeof ev.webkitCompassHeading === "number") h = ev.webkitCompassHeading;
+  else if (ev.absolute && typeof ev.alpha === "number") h = (360 - ev.alpha) % 360;
+  if (h === null) return;
+  const so = (screen.orientation && screen.orientation.angle) || 0;
+  TELE.heading = (h + so) % 360; TELE.headingSrc = "compass";
+  drawGpsSoon();
+}
+async function compassOn(){
+  try { if (typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch(_){}
+  window.addEventListener("deviceorientationabsolute", onOrientation);
+  window.addEventListener("deviceorientation", onOrientation);
+  $("btnCompass").textContent = "Compass on"; $("btnCompass").disabled = true;
+  setTimeout(() => { if (TELE.heading === null) logMsg("sys", "No compass readings. This device or browser may not have one; the arrow stays north-up."); }, 3000);
+}
+function drawCompass(){
+  const cv = $("compass"), g = cv.getContext("2d"), W = cv.width, R = W / 2 - 16, c = W / 2;
+  g.clearRect(0, 0, W, W);
+  let head = TELE.heading;
+  if (head === null && TELE.fix && TELE.fix.hdg != null && !isNaN(TELE.fix.hdg) && (TELE.fix.spd || 0) > 1) head = TELE.fix.hdg;
+  const rot = -(head || 0) * Math.PI / 180;
+  g.save(); g.translate(c, c);
+  g.strokeStyle = "#2a3d45"; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
+  g.rotate(rot);
+  g.font = "bold 30px monospace"; g.textAlign = "center"; g.textBaseline = "middle";
+  [["N", 0, "#ff4d5e"], ["E", 90, "#6f8a7a"], ["S", 180, "#6f8a7a"], ["W", 270, "#6f8a7a"]].forEach(([t, a, col]) => {
+    const r = a * Math.PI / 180; g.fillStyle = col; g.fillText(t, Math.sin(r) * (R - 26), -Math.cos(r) * (R - 26)); });
+  for (let a = 0; a < 360; a += 30){ const r = a * Math.PI / 180; g.strokeStyle = "#1d2a30"; g.beginPath(); g.moveTo(Math.sin(r) * (R - 8), -Math.cos(r) * (R - 8)); g.lineTo(Math.sin(r) * R, -Math.cos(r) * R); g.stroke(); }
+  let txt;
+  const me = TELE.fix, far = TELE.farPos;
+  if (me && far){
+    const b = bearing(me, far), d = haversine(me, far);
+    g.save(); g.rotate(b * Math.PI / 180);
+    g.fillStyle = "#39ff88"; g.shadowColor = "#39ff88"; g.shadowBlur = 12;
+    g.beginPath(); g.moveTo(0, -(R - 50)); g.lineTo(24, 30); g.lineTo(0, 12); g.lineTo(-24, 30); g.closePath(); g.fill();
+    g.restore();
+    const age = Math.round((Date.now() - far.t) / 1000);
+    txt = fmtDist(d) + " at " + Math.round(b) + "°  ·  far fix " + (age < 90 ? age + " s" : Math.round(age / 60) + " min") + " old (" + far.src + ")" + (head === null ? "  ·  north-up, no compass" : "");
+  } else txt = !me ? "Start my GPS to point at the far module." : "Waiting for a position from the far module (telemetry, pin or SOS).";
+  g.restore();
+  $("compassText").textContent = txt;
+}
+function plotSetup(cv){ const g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height); g.font = "22px monospace"; return g; }
+function trackPoints(){
+  const span = +$("trackSpan").value, since = span ? Date.now() - span * 1000 : 0;
+  const me = [], far = [];
+  for (const r of TELE.rows){
+    const t = Date.parse(r.time); if (t < since) continue;
+    if (r.dir === "tx" && r.lat !== "") me.push({ lat:+r.lat, lon:+r.lon, t });
+    if (r.dir === "rx" && r.lat !== ""){ far.push({ lat:+r.lat, lon:+r.lon, t }); if (r.my_lat !== "") me.push({ lat:+r.my_lat, lon:+r.my_lon, t }); }
+  }
+  for (const p of TELE.myTrack) if (p.t >= since) me.push(p);
+  me.sort((a, b) => a.t - b.t);
+  if (TELE.farPos && TELE.farPos.t >= since && !far.length) far.push(TELE.farPos);
+  return { me, far };
+}
+function drawTrack(){
+  const cv = $("trackMap"), g = plotSetup(cv), W = cv.width, H = cv.height;
+  const { me, far } = trackPoints(), all = me.concat(far);
+  if (!all.length){ g.fillStyle = "#6f8a7a"; g.fillText("No positions yet. Start my GPS, or wait for the far module.", 30, H / 2); return; }
+  let la0 = Infinity, la1 = -Infinity, lo0 = Infinity, lo1 = -Infinity;
+  for (const p of all){ la0 = Math.min(la0, p.lat); la1 = Math.max(la1, p.lat); lo0 = Math.min(lo0, p.lon); lo1 = Math.max(lo1, p.lon); }
+  const k = Math.cos(((la0 + la1) / 2) * Math.PI / 180), mPerDeg = 111320;
+  let wM = (lo1 - lo0) * mPerDeg * k, hM = (la1 - la0) * mPerDeg;
+  const minM = 50; if (wM < minM) wM = minM; if (hM < minM) hM = minM;
+  const pad = 60, sc = Math.min((W - 2 * pad) / wM, (H - 2 * pad) / hM);
+  const cx = (lo0 + lo1) / 2, cy = (la0 + la1) / 2;
+  const X = p => W / 2 + (p.lon - cx) * mPerDeg * k * sc, Y = p => H / 2 - (p.lat - cy) * mPerDeg * sc;
+  g.strokeStyle = "#11191d"; g.lineWidth = 1;
+  for (let x = 0; x < W; x += 80){ g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+  for (let y = 0; y < H; y += 80){ g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  const line = (pts, col) => { if (!pts.length) return; g.strokeStyle = col; g.lineWidth = 4; g.globalAlpha = 0.7; g.beginPath();
+    pts.forEach((p, i) => i ? g.lineTo(X(p), Y(p)) : g.moveTo(X(p), Y(p))); g.stroke(); g.globalAlpha = 1;
+    const l = pts[pts.length - 1]; g.fillStyle = col; g.beginPath(); g.arc(X(l), Y(l), 12, 0, Math.PI * 2); g.fill(); };
+  line(far, "#3fd8ff"); line(me, "#39ff88");
+  if (me.length && far.length){ const a = me[me.length - 1], b = far[far.length - 1];
+    g.setLineDash([10, 10]); g.strokeStyle = "#ffb638"; g.lineWidth = 2; g.beginPath(); g.moveTo(X(a), Y(a)); g.lineTo(X(b), Y(b)); g.stroke(); g.setLineDash([]);
+    g.fillStyle = "#ffb638"; g.fillText(fmtDist(haversine(a, b)), (X(a) + X(b)) / 2 + 10, (Y(a) + Y(b)) / 2 - 10); }
+  const nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000];
+  const target = (W * 0.25) / sc, bar = nice.reduce((b, n) => n <= target ? n : b, 1);
+  g.strokeStyle = "#c8e6d0"; g.lineWidth = 3; g.beginPath(); g.moveTo(30, H - 30); g.lineTo(30 + bar * sc, H - 30); g.stroke();
+  g.fillStyle = "#c8e6d0"; g.fillText(fmtDist(bar), 30, H - 42);
+  g.fillText("N ↑", W - 70, 40);
+}
+function drawRssiChart(){
+  const cv = $("rssiChart"), g = plotSetup(cv), W = cv.width, H = cv.height, L = 90, B = 60, T = 20, Rm = 20;
+  const pts = TELE.rows.filter(r => r.distance_m !== "" && r.link_rssi_dbm !== "" && r.link_rssi_dbm !== undefined).map(r => ({ d:+r.distance_m, r:+r.link_rssi_dbm, ping: r.dir === "ping" }));
+  const dMax = Math.max(100, ...pts.map(p => p.d)) * 1.05, rMin = -110, rMax = -30;
+  const X = d => L + (d / dMax) * (W - L - Rm), Y = r => T + (rMax - Math.max(rMin, Math.min(rMax, r))) / (rMax - rMin) * (H - T - B);
+  g.strokeStyle = "#1d2a30"; g.fillStyle = "#6f8a7a"; g.lineWidth = 1;
+  for (let r = rMin; r <= rMax; r += 10){ g.beginPath(); g.moveTo(L, Y(r)); g.lineTo(W - Rm, Y(r)); g.stroke(); g.fillText(String(r), 20, Y(r) + 7); }
+  for (let i = 0; i <= 5; i++){ const d = dMax * i / 5; g.fillText(fmtDist(d), X(d) - 30, H - 20); }
+  g.fillText("dBm", 20, T + 4);
+  if (!pts.length){ g.fillText("No rows with both distance and RSSI yet.", L + 30, H / 2); return; }
+  for (const p of pts){ g.fillStyle = p.ping ? "#ffb638" : "#3fd8ff"; g.beginPath(); g.arc(X(p.d), Y(p.r), 6, 0, Math.PI * 2); g.fill(); }
+}
+
+/* range test */
+const RANGE = { on:false, timer:null, id:0, pending:new Map(), sent:0, got:0, lost:0, rtts:[], lastRtt:null };
+function rangeTick(){
+  const now = performance.now();
+  for (const [id, t] of RANGE.pending) if (now - t > 10000){ RANGE.pending.delete(id); RANGE.lost++; }
+  if (!S.connected || !(S.peerUp || S.state === 6)){ renderRange(); return; }
+  RANGE.id = (RANGE.id + 1) % 10000;
+  RANGE.pending.set(RANGE.id, now); RANGE.sent++;
+  sendChatSilent("@P," + RANGE.id).catch(e => raw("er", "ping " + e.message));
+  renderRange();
+}
+function handlePing(text){
+  let m;
+  if ((m = /^@P,(\d+)$/.exec(text))){ sendChatSilent("@Q," + m[1] + "," + (S.peerRssi ?? "")).catch(e => raw("er", "pong " + e.message)); return; }
+  if ((m = /^@Q,(\d+),?(-?\d*)$/.exec(text))){
+    const id = +m[1], t0 = RANGE.pending.get(id); if (t0 === undefined) return;
+    RANGE.pending.delete(id); RANGE.got++;
+    const rtt = Math.round(performance.now() - t0); RANGE.lastRtt = rtt; RANGE.rtts.push(rtt); if (RANGE.rtts.length > 50) RANGE.rtts.shift();
+    if ($("chkRangeBeep").checked){ beep(1320, 50); if (navigator.vibrate) navigator.vibrate(40); }
+    const f = TELE.farPos;
+    const row = teleRow("ping", { seq:id, lat: f ? f.lat.toFixed(5) : "", lon: f ? f.lon.toFixed(5) : "", alt:"", acc:"", spd:"", hdg:"", rssi:m[2] });
+    row.rtt_ms = rtt;
+    renderRange(); drawGpsSoon();
+  }
+}
+function renderRange(){
+  const box = $("rangeBox"); box.innerHTML = "";
+  const add = (k, v) => { const a = document.createElement("span"); a.className = "k"; a.textContent = k; const b = document.createElement("span"); b.className = "v"; b.textContent = v; box.appendChild(a); box.appendChild(b); };
+  const avg = RANGE.rtts.length ? Math.round(RANGE.rtts.reduce((a, b) => a + b, 0) / RANGE.rtts.length) : null;
+  add("pings", RANGE.sent + " sent, " + RANGE.got + " back, " + RANGE.lost + " lost" + (RANGE.got + RANGE.lost ? " (" + (100 * RANGE.lost / (RANGE.got + RANGE.lost)).toFixed(1) + " %)" : ""));
+  add("round trip", RANGE.lastRtt === null ? "-" : RANGE.lastRtt + " ms (avg " + avg + " ms)");
+  add("link RSSI", S.peerRssi != null ? S.peerRssi + " dBm" : "?");
+  if (TELE.fix && TELE.farPos) add("distance", fmtDist(haversine(TELE.fix, TELE.farPos)));
+}
+function rangeToggle(){
+  RANGE.on = !RANGE.on; clearInterval(RANGE.timer);
+  if (RANGE.on){ RANGE.timer = setInterval(rangeTick, (+$("rangeEvery").value || 2) * 1000); logMsg("sys", "Range test started. The far end must have this page open to answer pings."); }
+  else logMsg("sys", "Range test stopped.");
+  $("btnRange").textContent = RANGE.on ? "Stop range test" : "Start range test";
+  renderRange();
+}
+
+/* ======================================================================
+ * Voice: push-to-talk, Opus via WebCodecs, sent as binary chat messages.
+ * Frame: [0xF5][seq][frag: idx<<4 | count][opus bytes...]   at most 50 bytes
+ * End:   [0xF6][seq]
+ * 6 kbit/s CBR with 60 ms frames = 45 bytes, so one message per frame.
+ * ====================================================================== */
+const VOICE = { MAGIC:0xF5, MAGIC_END:0xF6, HDR:3, FRAME_US:60000,
+  tx:false, stream:null, reader:null, enc:null, seq:0, txFrames:0, txStart:0, txEl:null, inflight:0, dropped:0,
+  dec:null, playT:0, rxSeq:null, frags:new Map(), rxFrames:0, rxStart:0, rxEl:null, rxTimer:null };
+function voiceSupported(){ return typeof AudioEncoder !== "undefined" && typeof AudioDecoder !== "undefined" && typeof MediaStreamTrackProcessor !== "undefined"; }
+function voiceStatus(t){ $("voiceStatus").textContent = t; }
+function voiceSendBytes(u){
+  if (VOICE.inflight > 6){ VOICE.dropped++; return; }      // the link is behind: drop instead of building delay
+  VOICE.inflight++;
+  writeChar(S.chWrite, u, "VOICE", { gap:0, quiet:true })
+    .catch(e => raw("er", "voice write " + e.message))
+    .finally(() => { VOICE.inflight--; });
+}
+function voiceSendFrame(bytes){
+  const room = MAX_BYTES - VOICE.HDR, count = Math.ceil(bytes.length / room);
+  if (count > 15){ VOICE.dropped++; return; }
+  const seq = VOICE.seq; VOICE.seq = (VOICE.seq + 1) & 0xff;
+  for (let i = 0; i < count; i++){
+    const part = bytes.subarray(i * room, (i + 1) * room);
+    const u = new Uint8Array(VOICE.HDR + part.length);
+    u[0] = VOICE.MAGIC; u[1] = seq; u[2] = (i << 4) | count; u.set(part, VOICE.HDR);
+    voiceSendBytes(u);
+  }
+  VOICE.txFrames++;
+  if (VOICE.txEl) VOICE.txEl.lastChild.textContent = ((Date.now() - VOICE.txStart) / 1000).toFixed(1) + " s, " + VOICE.txFrames + " frames" + (VOICE.dropped ? ", " + VOICE.dropped + " dropped" : "");
+}
+async function pttDown(){
+  if (VOICE.tx) return;
+  if (isSerial()){ logMsg("err", "Voice needs Bluetooth mode. The serial bridge only carries text lines."); return; }
+  if (!S.connected || !S.chWrite){ logMsg("err", "Connect the module first."); return; }
+  if (!voiceSupported()){ logMsg("err", "This browser cannot encode Opus (needs Chrome or Edge 94+ with WebCodecs)."); return; }
+  VOICE.tx = true; $("btnPtt").classList.add("on"); $("btnPtt").textContent = "🔴 Talking"; audioCtx();
+  try {
+    VOICE.stream = await navigator.mediaDevices.getUserMedia({ audio:{ channelCount:1, echoCancellation:true, noiseSuppression:true, autoGainControl:true } });
+    if (!VOICE.tx){ VOICE.stream.getTracks().forEach(t => t.stop()); return; }      // released while the permission prompt was open
+    const track = VOICE.stream.getAudioTracks()[0];
+    const sr = track.getSettings().sampleRate || 48000;
+    const cfg = { codec:"opus", sampleRate:sr, numberOfChannels:1, bitrate:+$("voiceRate").value, bitrateMode:"constant",
+      opus:{ frameDuration:VOICE.FRAME_US, application:"voip", signal:"voice", complexity:5 } };
+    const sup = await AudioEncoder.isConfigSupported(cfg);
+    if (!sup.supported) throw new Error("Opus " + cfg.bitrate + " bit/s at " + sr + " Hz is not supported here");
+    VOICE.enc = new AudioEncoder({
+      output: (chunk) => { const b = new Uint8Array(chunk.byteLength); chunk.copyTo(b); voiceSendFrame(b); },
+      error: (e) => { raw("er", "voice encoder " + e.message); pttUp(); } });
+    VOICE.enc.configure(cfg);
+    VOICE.txFrames = 0; VOICE.dropped = 0; VOICE.txStart = Date.now();
+    VOICE.txEl = logMsg("me", "🎙 voice ", "0.0 s"); VOICE.txEl.classList.add("voice");
+    voiceStatus("sending at " + (cfg.bitrate / 1000) + " kbit/s");
+    VOICE.reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+    while (VOICE.tx){
+      const { value, done } = await VOICE.reader.read(); if (done || !value) break;
+      try {
+        const n = value.numberOfFrames, mono = new Float32Array(n);
+        value.copyTo(mono, { planeIndex:0, format:"f32-planar" });
+        const ad = new AudioData({ format:"f32-planar", sampleRate:value.sampleRate, numberOfFrames:n, numberOfChannels:1, timestamp:value.timestamp, data:mono });
+        if (VOICE.enc && VOICE.enc.state === "configured") VOICE.enc.encode(ad);
+        ad.close();
+      } finally { value.close(); }
+    }
+  } catch(e){ logMsg("err", "Voice: " + e.message); pttUp(); }
+}
+async function pttUp(){
+  if (!VOICE.tx) return;
+  VOICE.tx = false; $("btnPtt").classList.remove("on"); $("btnPtt").textContent = "🎙 Hold to talk";
+  try { if (VOICE.reader) await VOICE.reader.cancel(); } catch(_){}
+  try { if (VOICE.enc && VOICE.enc.state === "configured") await VOICE.enc.flush(); } catch(_){}
+  try { if (VOICE.enc) VOICE.enc.close(); } catch(_){}
+  if (VOICE.stream) VOICE.stream.getTracks().forEach(t => t.stop());
+  VOICE.reader = VOICE.enc = VOICE.stream = null;
+  if (S.connected && S.chWrite && VOICE.txFrames) voiceSendBytes(new Uint8Array([VOICE.MAGIC_END, VOICE.seq]));
+  if (VOICE.txEl){ const st = VOICE.txEl.lastChild; st.textContent = "✓ " + st.textContent; st.className = "st ok"; }
+  VOICE.txEl = null; voiceStatus("idle");
+}
+function voiceRxEnd(){
+  clearTimeout(VOICE.rxTimer); VOICE.rxTimer = null;
+  if (VOICE.rxEl){ VOICE.rxEl.lastChild.textContent = ((Date.now() - VOICE.rxStart) / 1000).toFixed(1) + " s, " + VOICE.rxFrames + " frames"; }
+  VOICE.rxEl = null; VOICE.rxSeq = null; VOICE.frags.clear();
+  try { if (VOICE.dec) VOICE.dec.close(); } catch(_){}
+  VOICE.dec = null; $("btnPtt").classList.remove("rx"); voiceStatus("idle");
+}
+function voiceDecoder(){
+  if (VOICE.dec) return VOICE.dec;
+  const c = audioCtx();
+  VOICE.dec = new AudioDecoder({
+    output: (ad) => {
+      try {
+        const n = ad.numberOfFrames, buf = c.createBuffer(1, n, ad.sampleRate), ch = new Float32Array(n);
+        ad.copyTo(ch, { planeIndex:0, format:"f32-planar" }); buf.copyToChannel(ch, 0);
+        const src = c.createBufferSource(); src.buffer = buf; src.connect(c.destination);
+        const jitter = (+$("voiceJitter").value || 300) / 1000;
+        if (VOICE.playT < c.currentTime) VOICE.playT = c.currentTime + jitter;     // start or underrun: re-buffer
+        src.start(VOICE.playT); VOICE.playT += buf.duration;
+      } finally { ad.close(); }
+    },
+    error: (e) => { raw("er", "voice decoder " + e.message); VOICE.dec = null; } });
+  VOICE.dec.configure({ codec:"opus", sampleRate:48000, numberOfChannels:1 });
+  return VOICE.dec;
+}
+function voiceRx(u){
+  if (u[0] === VOICE.MAGIC_END){ voiceRxEnd(); return; }
+  if (u.length < VOICE.HDR + 1 || !voiceSupported()) return;
+  const seq = u[1], idx = u[2] >> 4, count = u[2] & 15;
+  if (!VOICE.rxEl){
+    VOICE.rxStart = Date.now(); VOICE.rxFrames = 0; VOICE.playT = 0;
+    VOICE.rxEl = logMsg("them", "🎙 voice ", "receiving"); VOICE.rxEl.classList.add("voice");
+    $("btnPtt").classList.add("rx"); voiceStatus("receiving");
+    if ($("chkVibrate").checked && navigator.vibrate) navigator.vibrate(60);
+  }
+  clearTimeout(VOICE.rxTimer); VOICE.rxTimer = setTimeout(voiceRxEnd, 1500);     // end marker lost
+  let parts = VOICE.frags.get(seq);
+  if (!parts){ parts = new Array(count); VOICE.frags.set(seq, parts); if (VOICE.frags.size > 8) VOICE.frags.delete(VOICE.frags.keys().next().value); }
+  parts[idx] = u.slice(VOICE.HDR);
+  if (parts.filter(Boolean).length < count) return;
+  VOICE.frags.delete(seq);
+  const len = parts.reduce((a, p) => a + p.length, 0), data = new Uint8Array(len); let o = 0;
+  for (const p of parts){ data.set(p, o); o += p.length; }
+  try {
+    const d = voiceDecoder();
+    d.decode(new EncodedAudioChunk({ type:"key", timestamp:(VOICE.rxFrames++) * VOICE.FRAME_US, data }));
+  } catch(e){ raw("er", "voice decode " + e.message); }
+  VOICE.rxEl.lastChild.textContent = ((Date.now() - VOICE.rxStart) / 1000).toFixed(1) + " s";
+}
+
+/* wiring for the extras */
+renderChans(); buildEmojiPanel(); renderRange();
+$("chanView").onchange = () => { localStorage.setItem("rfoxia_chanview", $("chanView").value); applyChanFilter(); };
+$("chanSend").onchange = () => { localStorage.setItem("rfoxia_chansend", $("chanSend").value); updateCounter(); };
+$("btnChanAdd").onclick = () => { const c = prompt("New channel name (letters, digits, - or _, up to 12):"); if (c === null) return;
+  if (!addChan(c)) { logMsg("err", "Channel names are 1 to 12 letters, digits, - or _."); return; }
+  $("chanSend").value = c.replace(/^#/, ""); $("chanSend").onchange(); };
+for (const b of document.querySelectorAll(".qBtn")) b.onclick = () => sendChat(b.dataset.text);
+$("btnPin").onclick = () => { if (!TELE.fix) logMsg("sys", "No GPS fix yet; sending without a position. Start phone GPS on the GPS tab."); sendChat(locBody("L")); };
+(function sosHold(){
+  let t = null; const b = $("btnSos");
+  const start = (e) => { e.preventDefault(); b.textContent = "SOS…"; t = setTimeout(() => { t = null; b.textContent = "SOS"; sendChat(locBody("S")); if (navigator.vibrate) navigator.vibrate(300); }, 1000); };
+  const stop = () => { if (t){ clearTimeout(t); t = null; b.textContent = "SOS"; logMsg("sys", "Hold SOS for 1 second to send it."); } };
+  b.addEventListener("pointerdown", start); b.addEventListener("pointerup", stop); b.addEventListener("pointerleave", stop); b.addEventListener("pointercancel", stop);
+})();
+$("btnEmoji").onclick = () => $("emojiPanel").classList.toggle("on");
+$("msg").addEventListener("input", () => {
+  const t = $("msg"), v = t.value, x = expandShortcodes(v);
+  if (x !== v){ const back = v.length - t.selectionStart; t.value = x; t.selectionStart = t.selectionEnd = Math.max(0, x.length - back); updateCounter(); }
+});
+$("chkNotify").onchange = async () => {
+  if (!$("chkNotify").checked) return;
+  if (!("Notification" in window)){ logMsg("err", "Notifications are not available in this browser."); $("chkNotify").checked = false; return; }
+  const p = await Notification.requestPermission();
+  if (p !== "granted"){ logMsg("err", "Notification permission was not granted."); $("chkNotify").checked = false; }
+};
+for (const id of ["chkVibrate", "chkSound", "chkNotify", "chkRangeBeep", "voiceRate", "voiceJitter", "trackSpan", "rangeEvery"]){
+  const el = $(id), key = "rfoxia_" + id, v = localStorage.getItem(key);
+  if (v !== null){ if (el.type === "checkbox") el.checked = v === "1"; else el.value = v; }
+  el.addEventListener("change", () => localStorage.setItem(key, el.type === "checkbox" ? (el.checked ? "1" : "0") : el.value));
+}
+$("btnCompass").onclick = compassOn;
+if (!/Android|iPhone|iPad/i.test(navigator.userAgent)) $("btnCompass").title = "Desktop computers usually have no compass";
+$("trackSpan").addEventListener("change", drawGpsSoon);
+$("btnRange").onclick = rangeToggle;
+$("rangeEvery").addEventListener("change", () => { if (RANGE.on){ clearInterval(RANGE.timer); RANGE.timer = setInterval(rangeTick, (+$("rangeEvery").value || 2) * 1000); } });
+(function pttWire(){
+  const b = $("btnPtt");
+  b.addEventListener("pointerdown", (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch(_){} pttDown(); });
+  b.addEventListener("pointerup", pttUp); b.addEventListener("pointercancel", pttUp);
+  b.addEventListener("contextmenu", (e) => e.preventDefault());
+  const typing = () => /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
+  document.addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !typing() && TABS.current === "chat"){ e.preventDefault(); pttDown(); } });
+  document.addEventListener("keyup", (e) => { if (e.code === "Space" && VOICE.tx){ e.preventDefault(); pttUp(); } });
+})();
+for (const b of document.querySelectorAll('.tabBtn[data-tab="gps"]')) b.addEventListener("click", drawGpsSoon);
+setInterval(() => { if (TABS.current === "gps") drawGpsSoon(); }, 2000);
 
 /* ---------- wiring ---------- */
 $("btnConnect").onclick = () => { S.userDisconnect = false; if (isSerial()) serOpen(); else connectClicked(); };
