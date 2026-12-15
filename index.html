@@ -355,7 +355,9 @@
     <div class="row"><span class="kv">Quality</span>
       <select id="voiceRate"><option value="6000" selected>6 kbit/s (fits one message per 60 ms)</option><option value="8000">8 kbit/s (split frames)</option><option value="12000">12 kbit/s (split frames)</option></select></div>
     <div class="row"><span class="kv">Playback buffer</span>
-      <select id="voiceJitter"><option value="150">150 ms</option><option value="300" selected>300 ms</option><option value="600">600 ms</option></select></div>
+      <select id="voiceJitter"><option value="150">150 ms</option><option value="300">300 ms</option><option value="600" selected>600 ms</option><option value="1000">1 s</option></select></div>
+    <div class="row"><span class="kv">Playback</span>
+      <select id="voicePlay"><option value="live" selected>Live (hear it as they talk)</option><option value="after">After they let go (smooth, for weak links)</option></select></div>
     <div class="kv">Voice: <b id="voiceStatus">idle</b></div>
     <div class="note">Push-to-talk records Opus in the browser and sends it as binary frames: over the module's voice channel (up to 244 bytes) when it runs the Simian firmware patch, otherwise through the chat channel. Bluetooth mode only. The far end needs this page too; the official RFOXiA app does not understand the frames.</div>
     <div class="note">Mode (Bluetooth or Serial) and baud rate are in the header. Settings are kept in this browser.</div>
@@ -1524,7 +1526,7 @@ function rangeToggle(){
  * ====================================================================== */
 const VOICE = { MAGIC:0xF5, MAGIC_END:0xF6, HDR:3, FRAME_US:60000,
   tx:false, stream:null, reader:null, enc:null, seq:0, txFrames:0, txStart:0, txEl:null, inflight:0, dropped:0,
-  dec:null, playT:0, rxSeq:null, frags:new Map(), rxFrames:0, rxStart:0, rxEl:null, rxTimer:null };
+  dec:null, playT:0, rxSeq:null, frags:new Map(), rxFrames:0, rxStart:0, rxEl:null, rxTimer:null, held:[] };
 function voiceSupported(){ return typeof AudioEncoder !== "undefined" && typeof AudioDecoder !== "undefined" && typeof MediaStreamTrackProcessor !== "undefined"; }
 function voiceStatus(t){ $("voiceStatus").textContent = t; }
 function voiceSendBytes(u){
@@ -1594,12 +1596,20 @@ async function pttUp(){
   if (VOICE.txEl){ const st = VOICE.txEl.lastChild; st.textContent = "✓ " + st.textContent; st.className = "st ok"; }
   VOICE.txEl = null; voiceStatus("idle");
 }
-function voiceRxEnd(){
+function voiceDecode(data){
+  try {
+    voiceDecoder().decode(new EncodedAudioChunk({ type:"key", timestamp:(VOICE.rxFrames++) * VOICE.FRAME_US, data }));
+  } catch(e){ raw("er", "voice decode " + e.message); }
+}
+async function voiceRxEnd(){
   clearTimeout(VOICE.rxTimer); VOICE.rxTimer = null;
-  if (VOICE.rxEl){ VOICE.rxEl.lastChild.textContent = ((Date.now() - VOICE.rxStart) / 1000).toFixed(1) + " s, " + VOICE.rxFrames + " frames"; }
-  VOICE.rxEl = null; VOICE.rxSeq = null; VOICE.frags.clear();
-  try { if (VOICE.dec) VOICE.dec.close(); } catch(_){}
-  VOICE.dec = null; $("btnPtt").classList.remove("rx"); voiceStatus("idle");
+  const el = VOICE.rxEl, held = VOICE.held;
+  VOICE.rxEl = null; VOICE.rxSeq = null; VOICE.frags.clear(); VOICE.held = [];
+  if (held.length){ voiceStatus("playing"); VOICE.playT = 0; for (const d of held) voiceDecode(d); }   // "after" mode: the whole message, back to back
+  const dec = VOICE.dec; VOICE.dec = null;
+  try { if (dec){ await dec.flush(); dec.close(); } } catch(_){}            // flush first, or the last frames are lost
+  if (el) el.lastChild.textContent = ((Date.now() - VOICE.rxStart) / 1000).toFixed(1) + " s, " + VOICE.rxFrames + " frames";
+  if (!VOICE.rxEl){ $("btnPtt").classList.remove("rx"); voiceStatus("idle"); }
 }
 function voiceDecoder(){
   if (VOICE.dec) return VOICE.dec;
@@ -1637,10 +1647,8 @@ function voiceRx(u){
   VOICE.frags.delete(seq);
   const len = parts.reduce((a, p) => a + p.length, 0), data = new Uint8Array(len); let o = 0;
   for (const p of parts){ data.set(p, o); o += p.length; }
-  try {
-    const d = voiceDecoder();
-    d.decode(new EncodedAudioChunk({ type:"key", timestamp:(VOICE.rxFrames++) * VOICE.FRAME_US, data }));
-  } catch(e){ raw("er", "voice decode " + e.message); }
+  if ($("voicePlay").value === "after"){ VOICE.held.push(data); voiceStatus("receiving (plays when they let go)"); }
+  else voiceDecode(data);
   VOICE.rxEl.lastChild.textContent = ((Date.now() - VOICE.rxStart) / 1000).toFixed(1) + " s";
 }
 
@@ -1670,7 +1678,7 @@ $("chkNotify").onchange = async () => {
   const p = await Notification.requestPermission();
   if (p !== "granted"){ logMsg("err", "Notification permission was not granted."); $("chkNotify").checked = false; }
 };
-for (const id of ["chkVibrate", "chkSound", "chkNotify", "chkRangeBeep", "voiceRate", "voiceJitter", "trackSpan", "rangeEvery"]){
+for (const id of ["chkVibrate", "chkSound", "chkNotify", "chkRangeBeep", "voiceRate", "voiceJitter", "voicePlay", "trackSpan", "rangeEvery"]){
   const el = $(id), key = "rfoxia_" + id, v = localStorage.getItem(key);
   if (v !== null){ if (el.type === "checkbox") el.checked = v === "1"; else el.value = v; }
   el.addEventListener("change", () => localStorage.setItem(key, el.type === "checkbox" ? (el.checked ? "1" : "0") : el.value));
