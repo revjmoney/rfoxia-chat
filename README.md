@@ -105,7 +105,6 @@ If this tool is useful, you can support the work:
 
 - Buy Me a Coffee: https://buymeacoffee.com/revjmoney
 - Patreon: https://www.patreon.com/cw/jmscnc
-- Cash App: https://cash.app/$jms843
 
 ## Powered by RFOXiA
 
